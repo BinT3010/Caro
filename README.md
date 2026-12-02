@@ -49,7 +49,7 @@ Thang khi co **5 quan lien tiep** (ngang, doc, cheo), 6 quan tro len cung tinh. 
 Cuoi van: chon *Choi lai* (Y) hoac *Ve menu* (N/Esc). Diem so cua 2 nguoi duoc giu qua cac van lien tiep.
 
 ### Gioi han thoi gian (kieu dong ho co vua)
-*New Game* -> chon che do choi -> chon **5 phut**, **10 phut** hoac **15 phut** (Quay lai/Esc: chon lai che do).
+*New Game* -> chon che do choi -> **dat ten** (2 nguoi: nguoi choi 1 (X) roi nguoi choi 2 (O); choi voi may: chi ten nguoi choi) -> chon **5 phut**, **10 phut** hoac **15 phut** (Quay lai/Esc: chon lai che do).
 - Moi ben (nguoi choi hoac may) co **tong** so phut do cho **ca van**. Dong ho cua ben nao chi chay trong
   luot cua ben do, **khong** duoc cong them sau moi nuoc. Ben nao het gio truoc thi **thua**
   (dong thong bao ghi "HET GIO!"), ket qua duoc ghi vao diem va lich su nhu thang/thua binh thuong.
@@ -105,7 +105,8 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
   ("Luot cua ban" / "... dang suy nghi"). May tinh nuoc o luong rieng nen cua so khong bi dung hinh.
   U / nut "Di lai" (chi Phan 1), Esc / nut "Bo tran" (hoi lai; Y = bo, Enter/Esc = danh tiep; bo tran khong tinh ket qua).
 - Thang thi mo khoa chuong sau; thua hoac hoa thi "Dau lai". Tran cot truyen duoc ghi vao Lich su dau.
-- Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N).
+- Chon **Cot truyen** se hoi **ten nhan vat chinh** truoc khi mo cua so (Enter de trong / Esc: giu ten cu; lan dau mac dinh la ten nguoi choi 1 trong Cai dat).
+- Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N; `name=...`: ten nhan vat chinh).
 - Noi dung (nhan vat, chuong, loi thoai VI/EN, kieu ban cua tung phan) nam trong `story.c`. Chan dung 18 nhan vat duoc
   **ve bang code** trong `avatar.c` (duong cong, elip...; bang `LOOKS`: mau da, toc, mat, kieu toc, mat, mieng, ao,
   phu kien), ve o do phan giai gap 3 roi thu nho cho min. Xem truoc ca bo ma khong can mo game:
@@ -123,7 +124,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 | Them | Am thanh chinh duoc (bat/tat + am luong 0-100%, nghe thu) | `sound.c`, man hinh Cai dat |
 | Them | Luu lich su dau (ngay gio, 2 nguoi, ket qua, so nuoc, thoi gian), xem/xoa trong menu Lich su dau | `storage.c` -> `caro_history.txt` |
 | Them | Doi ten nguoi choi (luu lai) | Cai dat -> `caro_settings.cfg` |
-| Them | Dat ten khi thi dau: sau khi chon che do + thoi gian, nhap ten X/O (choi voi may: chi nhap ten nguoi). De trong/Esc = giu ten mac dinh tu Cai dat; khong cho 2 nguoi trung ten | `control.c` (askPlayerNames), `storage.c` (setPlayerName) |
+| Them | Dat ten ngay khi chon che do (truoc khi chon thoi gian): 2 nguoi -> ten nguoi choi 1 (X) roi nguoi choi 2 (O); choi voi may -> chi ten nguoi choi; Cot truyen -> ten nhan vat chinh (luu cung tien trinh trong `caro_story.txt`). De trong/Esc = giu ten mac dinh; khong cho 2 nguoi trung ten | `control.c` (askPlayerNames, askStoryName), `storage.c` (setPlayerName), `story.c` (storyPlayerName) |
 | Them | Choi voi may (AI) 3 muc De / Trung binh / Kho | `ai.c` (aiChooseMove), `control.c` (newGameMenu, aiMove) |
 | Them | Di lai (phim U), chi khi choi voi may | `model.c` (undoMove), `control.c` (undoVsAi) |
 | Them | Gioi han thoi gian 5/10/15 phut moi ben (kieu co vua), het gio la thua | `model.c` (turnClock...), `control.c` (timeMenu, readKey), `view.c` (drawTime) |

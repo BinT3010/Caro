@@ -14,6 +14,7 @@
 /* File nay luu UTF-8. */
 
 static int cleared = 0;             /* so chuong da qua */
+static char playerName[NAME_LEN];   /* ten nhan vat chinh ("" = dung ten trong Cai dat) */
 
 static const StoryText PARTS[STORY_PARTS] = {
     { "Phần 1 - Trường học",  "Part 1 - School" },
@@ -457,7 +458,7 @@ const char *storyPartName(int part) {
 }
 
 const char *storyCharName(int who) {
-    if (who == CH_YOU) return settings.name[0];
+    if (who == CH_YOU) return storyPlayerName();
     if (who <= CH_YOU || who >= CH_COUNT) return "";
     return storyText(CHARACTERS[who].name);
 }
@@ -505,6 +506,16 @@ int storyWrap(const char *text, int width, int maxRows, int start[], int len[]) 
     return rows;
 }
 
+/* ---------------- ten nhan vat chinh ---------------- */
+const char *storyPlayerName(void) { return playerName[0] ? playerName : settings.name[0]; }
+
+void storySetPlayerName(const char *typed) {
+    const char *p = typed ? typed : "";
+    while (*p == ' ') p++;
+    if (*p == '\0') return;                    /* bo trong: giu ten cu */
+    sanitizeName(playerName, typed);
+}
+
 /* ---------------- tien trinh ---------------- */
 int storyCleared(void) { return cleared; }
 
@@ -516,16 +527,20 @@ void storyMarkWon(int idx) {
 
 void storyReset(void) { cleared = 0; }
 
-/* Dinh dang file: 1 dong "cleared=N" (0..20). */
+/* Dinh dang file: dong "cleared=N" (0..20) va (neu da dat) dong "name=<ten nhan vat chinh>". */
 void storyLoad(void) {
     cleared = 0;
+    playerName[0] = '\0';
     FILE *f = fopen(STORY_FILE, "r");
     if (!f) return;
-    char line[64];
+    char line[256];
     while (fgets(line, sizeof line, f)) {
         int n;
+        line[strcspn(line, "\r\n")] = '\0';
         if (sscanf(line, "cleared=%d", &n) == 1)
             cleared = n < 0 ? 0 : (n > STORY_CHAPTERS ? STORY_CHAPTERS : n);
+        else if (strncmp(line, "name=", 5) == 0)
+            storySetPlayerName(line + 5);
     }
     fclose(f);
 }
@@ -534,5 +549,6 @@ int storySave(void) {
     FILE *f = fopen(STORY_FILE, "w");
     if (!f) return SAVE_ERR_IO;
     fprintf(f, "cleared=%d\n", cleared);
+    if (playerName[0]) fprintf(f, "name=%s\n", playerName);
     return fclose(f) == 0 ? SAVE_OK : SAVE_ERR_IO;
 }

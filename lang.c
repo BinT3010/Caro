@@ -160,6 +160,7 @@ static const char *const VI[S_COUNT] = {
     [S_STORY_MATCH_INFO] = "Độ khó %s · %d phút/bên",
     [S_STORY_CHAPTER_NO] = "CHƯƠNG %d",
     [S_STORY_UNLOCKED] = "Đã mở khóa chương %d",
+    [S_STORY_NAME_HELP] = "Tên này là tên nhân vật chính trong cốt truyện (được lưu cùng tiến trình).",
 };
 
 static const char *const EN[S_COUNT] = {
@@ -319,6 +320,7 @@ static const char *const EN[S_COUNT] = {
     [S_STORY_MATCH_INFO] = "%s · %d min per side",
     [S_STORY_CHAPTER_NO] = "CHAPTER %d",
     [S_STORY_UNLOCKED] = "Chapter %d unlocked",
+    [S_STORY_NAME_HELP] = "This is the name of the main character in the story (saved with your progress).",
 };
 
 static int current = LANG_VI;

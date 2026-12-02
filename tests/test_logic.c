@@ -832,6 +832,29 @@ static void testStory(void) {
     storyLoad(); CHECK(storyCleared() == 0);
     f = fopen(STORY_FILE, "w"); fputs("rac\n", f); fclose(f);
     storyLoad(); CHECK(storyCleared() == 0);                     /* file hong -> 0 */
+
+    /* ten nhan vat chinh: mac dinh lay tu Cai dat, dat rieng thi luu cung tien trinh */
+    Settings keepS = settings;
+    snprintf(settings.name[0], NAME_LEN, "An");
+    CHECK(strcmp(storyPlayerName(), "An") == 0 && strcmp(storyCharName(CH_YOU), "An") == 0);
+    storySetPlayerName("   ");
+    storySetPlayerName(NULL);
+    CHECK(strcmp(storyPlayerName(), "An") == 0);                   /* bo trong: giu ten */
+    storySetPlayerName("Bình An");
+    CHECK(strcmp(storyPlayerName(), "Bình An") == 0 && strcmp(storyCharName(CH_YOU), "Bình An") == 0);
+    storyReset();
+    storyMarkWon(2);
+    CHECK(storySave() == SAVE_OK);
+    storyReset();
+    storyLoad();
+    CHECK(storyCleared() == 3 && strcmp(storyPlayerName(), "Bình An") == 0);
+    f = fopen(STORY_FILE, "wb"); fputs("cleared=1\r\nname=Lan\r\n", f); fclose(f);   /* file Windows (CRLF) */
+    storyLoad();
+    CHECK(storyCleared() == 1 && strcmp(storyPlayerName(), "Lan") == 0);
+    f = fopen(STORY_FILE, "w"); fputs("cleared=4\n", f); fclose(f);   /* file cu: chua co ten */
+    storyLoad();
+    CHECK(storyCleared() == 4 && strcmp(storyPlayerName(), "An") == 0);
+    settings = keepS;
     remove(STORY_FILE);
     rename("__story_backup.txt", STORY_FILE);
     storyReset();

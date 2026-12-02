@@ -58,7 +58,7 @@ const StoryBoard *storyBoard(int part);   /* part ngoai 0..3 -> ban cua phan 1 *
 const Chapter *storyGet(int idx);   /* idx 0..19; ngoai pham vi -> NULL */
 const char *storyText(StoryText t); /* cau theo ngon ngu dang chon ("" neu NULL) */
 const char *storyPartName(int part);
-/* Ten nhan vat. CH_YOU: ten nguoi choi 1 trong Cai dat. CH_NARRATOR / sai: "". */
+/* Ten nhan vat. CH_YOU: storyPlayerName(). CH_NARRATOR / sai: "". */
 const char *storyCharName(int who);
 int  storyCharColor(int who);       /* mau ten nhan vat (mau console) */
 int  storyLineCount(const StoryLine *lines, int max);   /* so cau truoc cau rong dau tien */
@@ -67,6 +67,10 @@ int  storyLineCount(const StoryLine *lines, int max);   /* so cau truoc cau rong
  * Ghi vi tri byte bat dau / so byte cua toi da maxRows dong vao start[] / len[].
  * Tra ve tong so dong can (co the > maxRows). */
 int  storyWrap(const char *text, int width, int maxRows, int start[], int len[]);
+
+/* ---- ten nhan vat chinh (dat khi vao cot truyen, luu cung tien trinh) ---- */
+const char *storyPlayerName(void);  /* chua dat -> ten nguoi choi 1 trong Cai dat */
+void storySetPlayerName(const char *typed);   /* bo trong / toan dau cach -> giu ten cu */
 
 /* ---- tien trinh ---- */
 int  storyCleared(void);            /* so chuong da qua (chuong 1..N) */

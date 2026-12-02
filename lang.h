@@ -92,6 +92,7 @@ typedef enum {
     S_STORY_MATCH_INFO,     /* %s %d */
     S_STORY_CHAPTER_NO,     /* %d */
     S_STORY_UNLOCKED,       /* %d */
+    S_STORY_NAME_HELP,
     /* ---- cot truyen: cua so do hoa ---- */
     S_GUI_WINDOW_TITLE,
     S_GUI_TITLE,
