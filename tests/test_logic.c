@@ -1,6 +1,6 @@
 /* Kiem thu phan logic (model + storage + sound), KHONG can man hinh console.
  * Bien dich va chay tu thu muc du an:
- *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c -o test_logic.exe -lwinmm
+ *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c -o test_logic.exe -lwinmm
  *   test_logic.exe
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -14,6 +14,7 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
+#include "story.h"
 #include "view.h"   /* chi lay hang so man hinh (SCREEN_W, HUD_W) */
 #include <stdlib.h>
 
@@ -636,6 +637,101 @@ static void testClock(void) {
     timeLimitSec = TIME_DEFAULT;
 }
 
+static int storyWidthOk(StoryText t, int maxW) {
+    return t.vi && t.en && t.vi[0] && t.en[0] && utf8Width(t.vi) <= maxW && utf8Width(t.en) <= maxW;
+}
+
+static void testStory(void) {
+    printf("cot truyen\n");
+    /* du lieu 20 chuong: du ban dich, vua man hinh, gia tri hop le */
+    int dataOk = 1;
+    CHECK(storyGet(-1) == NULL && storyGet(STORY_CHAPTERS) == NULL);
+    for (int i = 0; i < STORY_CHAPTERS; i++) {
+        const Chapter *ch = storyGet(i);
+        int ok = ch != NULL
+            && ch->part == i / 5                                     /* 4 phan x 5 chuong */
+            && storyWidthOk(ch->title, STORY_COL_W - STORY_MARK_W - 5)   /* " 20. " + ten vua cot */
+            && storyWidthOk(ch->opponent, NAME_CHARS)
+            && (ch->aiLevel == AI_EASY || ch->aiLevel == AI_MEDIUM || ch->aiLevel == AI_HARD)
+            && (ch->timeLimit == TIME_5_MIN || ch->timeLimit == TIME_10_MIN || ch->timeLimit == TIME_15_MIN)
+            && (ch->allowUndo == 0 || ch->allowUndo == 1);
+        /* loi thoai: co thi phai du 2 ngon ngu, vua dong, khong co %; cac dong co lien tiep tu dau */
+        const StoryText *groups[3] = { ch ? ch->intro : NULL, ch ? ch->win : NULL, ch ? ch->lose : NULL };
+        const int sizes[3] = { STORY_INTRO_LINES, STORY_OUTRO_LINES, STORY_OUTRO_LINES };
+        for (int g = 0; ok && g < 3; g++) {
+            int ended = 0;
+            for (int k = 0; k < sizes[g]; k++) {
+                StoryText t = groups[g][k];
+                if (!t.vi && !t.en) { ended = 1; continue; }
+                if (ended || !storyWidthOk(t, STORY_LINE_MAX) || strchr(t.vi, '%') || strchr(t.en, '%')) ok = 0;
+            }
+        }
+        if (!ok) { dataOk = 0; printf("    chuong %d sai du lieu\n", i + 1); }
+    }
+    CHECK(dataOk);
+    /* chuong 1-3 da co loi thoai rieng */
+    for (int i = 0; i < 3; i++)
+        CHECK(storyGet(i)->intro[0].vi && storyGet(i)->win[0].vi && storyGet(i)->lose[0].vi);
+    /* do kho khong giam dan theo chuong */
+    int mono = 1;
+    for (int i = 1; i < STORY_CHAPTERS; i++) if (storyGet(i)->aiLevel < storyGet(i - 1)->aiLevel) mono = 0;
+    CHECK(mono);
+
+    /* ten phan, ten theo ngon ngu, nhan danh sach, HUD */
+    langSet(LANG_EN);
+    CHECK(strcmp(storyText(storyGet(0)->title), "Recess") == 0 && strcmp(storyPartName(3), "Part 4 - World") == 0);
+    langSet(LANG_VI);
+    CHECK(strcmp(storyText(storyGet(0)->title), "Giờ ra chơi") == 0 && strcmp(storyPartName(0), "Phần 1 - Trường học") == 0);
+    CHECK(strcmp(storyPartName(9), "") == 0);
+    StoryText none = { NULL, NULL };
+    CHECK(strcmp(storyText(none), "") == 0);
+    int uiOk = 1;
+    for (int l = 0; l < LANG_COUNT; l++) {
+        char b[200];
+        if (utf8Width(trIn(l, S_STORY_MARK_CLEARED)) + 3 > STORY_MARK_W           /* " [" + nhan + "]" */
+            || utf8Width(trIn(l, S_STORY_MARK_LOCKED)) + 3 > STORY_MARK_W) uiOk = 0;
+        if (utf8Width(trIn(l, S_HUD_KEYS_STORY)) > HUD_W || utf8Width(trIn(l, S_HUD_NO_UNDO)) > HUD_W) uiOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_HUD_STORY_MODE), STORY_CHAPTERS); if (utf8Width(b) > HUD_W) uiOk = 0;
+        for (int p = 0; p < STORY_PARTS; p++) { langSet(l); if (utf8Width(storyPartName(p)) > STORY_COL_W) uiOk = 0; }
+        for (int i = 0; i < STORY_CHAPTERS; i++) {               /* cau chung voi ten doi thu */
+            langSet(l);
+            snprintf(b, sizeof b, trIn(l, S_STORY_GENERIC_INTRO), storyText(storyGet(i)->opponent));
+            if (utf8Width(b) > STORY_LINE_MAX) uiOk = 0;
+        }
+    }
+    langSet(LANG_VI);
+    CHECK(uiOk);
+
+    /* tien trinh: mo khoa tung chuong, khong lui, luu / doc file */
+    rename(STORY_FILE, "__story_backup.txt");
+    storyLoad();                                                 /* chua co file -> 0 */
+    CHECK(storyCleared() == 0 && storyUnlocked(0) && !storyUnlocked(1) && !storyUnlocked(-1));
+    storyMarkWon(0);
+    CHECK(storyCleared() == 1 && storyUnlocked(1) && !storyUnlocked(2));
+    storyMarkWon(5);                                             /* (khong xay ra trong game) nhay toi chuong 6 */
+    CHECK(storyCleared() == 6);
+    storyMarkWon(2);                                             /* thang lai chuong cu: khong lui */
+    CHECK(storyCleared() == 6);
+    storyMarkWon(STORY_CHAPTERS);                                /* ngoai pham vi: bo qua */
+    CHECK(storyCleared() == 6);
+    CHECK(storySave() == SAVE_OK);
+    storyReset();
+    CHECK(storyCleared() == 0);
+    storyLoad();
+    CHECK(storyCleared() == 6 && storyUnlocked(6) && !storyUnlocked(7));
+    storyMarkWon(STORY_CHAPTERS - 1);
+    CHECK(storyCleared() == STORY_CHAPTERS && storyUnlocked(STORY_CHAPTERS - 1) && !storyUnlocked(STORY_CHAPTERS));
+    FILE *f = fopen(STORY_FILE, "w"); fputs("cleared=999\n", f); fclose(f);
+    storyLoad(); CHECK(storyCleared() == STORY_CHAPTERS);        /* so qua lon -> 20 */
+    f = fopen(STORY_FILE, "w"); fputs("cleared=-3\n", f); fclose(f);
+    storyLoad(); CHECK(storyCleared() == 0);
+    f = fopen(STORY_FILE, "w"); fputs("rac\n", f); fclose(f);
+    storyLoad(); CHECK(storyCleared() == 0);                     /* file hong -> 0 */
+    remove(STORY_FILE);
+    rename("__story_backup.txt", STORY_FILE);
+    storyReset();
+}
+
 int main(void) {
     testWinLines();
     testLoadState();
@@ -649,6 +745,7 @@ int main(void) {
     testAI();
     testUndo();
     testClock();
+    testStory();
     printf("\n%d dung, %d sai\n", passed, failed);
     return failed ? 1 : 0;
 }

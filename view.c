@@ -9,6 +9,7 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
+#include "story.h"
 
 /* Mau: 0 den, 1 xanh duong, 2 xanh la, 3 xanh ngoc, 4 do, 5 tim, 6 vang, 7 trang,
  *      8 xam, 9..15 la ban sang cua 1..7 */
@@ -289,15 +290,23 @@ void drawHud(void) {
     snprintf(buf, sizeof buf, tr(S_HUD_DRAWS), session.draws, session.games);
     printPad(x, TOP + 12, buf, HUD_W);
     setColor(8, 0);
-    printPad(x, TOP + 13, aiModeText(aiLevel), HUD_W);
+    if (storyChapter > 0) {
+        snprintf(buf, sizeof buf, tr(S_HUD_STORY_MODE), storyChapter);
+        printPad(x, TOP + 13, buf, HUD_W);
+    } else {
+        printPad(x, TOP + 13, aiModeText(aiLevel), HUD_W);
+    }
     drawTime();
 
     setColor(8, 0);
     printPad(x, HELP_Y, tr(S_HUD_KEYS_MOVE), HUD_W);
     printPad(x, HELP_Y + 1, tr(S_HUD_KEYS_ENTER), HUD_W);
-    printPad(x, HELP_Y + 2, tr(S_HUD_KEYS_SAVE), HUD_W);
+    printPad(x, HELP_Y + 2, tr(storyChapter > 0 ? S_HUD_KEYS_STORY : S_HUD_KEYS_SAVE), HUD_W);
     printPad(x, HELP_Y + 3, tr(S_HUD_KEYS_ESC), HUD_W);
-    if (aiLevel != AI_NONE) {                   /* di lai chi co khi choi voi may */
+    const Chapter *ch = storyGet(storyChapter - 1);
+    if (ch && !ch->allowUndo) {
+        printPad(x, HELP_Y + 4, tr(S_HUD_NO_UNDO), HUD_W);
+    } else if (aiLevel != AI_NONE) {                   /* di lai chi co khi choi voi may */
         snprintf(buf, sizeof buf, tr(S_HUD_UNDO), undoCount);
         printPad(x, HELP_Y + 4, buf, HUD_W);
     } else {
@@ -344,13 +353,15 @@ void printChessChar(int t) {
 
 static void drawBanner(int res, int color) {
     char buf[200], out[256];
+    /* cot truyen: may mang ten doi thu cua chuong */
+    const char *aiLabel = storyChapter > 0 ? session.name[playerIndex(AI_MARK)] : aiName(aiLevel);
     if (aiLevel != AI_NONE && res != RES_DRAW) {       /* dau voi may */
         int aiWon = res == (AI_MARK == 1 ? RES_X_WIN : RES_O_WIN);
         if (aiWon)
-            snprintf(buf, sizeof buf, tr(S_AI_WON), aiName(aiLevel));
+            snprintf(buf, sizeof buf, tr(S_AI_WON), aiLabel);
         else
             snprintf(buf, sizeof buf, tr(S_YOU_BEAT_AI),
-                     session.name[playerIndex(-AI_MARK)], aiName(aiLevel));
+                     session.name[playerIndex(-AI_MARK)], aiLabel);
     } else {
         switch (res) {
             case RES_X_WIN:
@@ -585,4 +596,108 @@ void drawSaveList(int x, int y, FileName *names, int n) {
 
 void clearSaveList(int x, int y) {
     clearRegion(x, y, SAVE_LIST_W, SAVE_LIST_ROWS + 2);
+}
+
+/* ================= cot truyen ================= */
+
+static const char *levelName(int level) {
+    return tr(level == AI_HARD ? S_LEVEL_HARD : (level == AI_MEDIUM ? S_LEVEL_MEDIUM : S_LEVEL_EASY));
+}
+
+/* Man hinh chon chuong: 2 cot (Phan 1-2 ben trai, Phan 3-4 ben phai), moi phan
+ * 1 dong tieu de + 5 chuong. Duoi la thong tin chuong dang chon. */
+void drawChapterSelect(int sel) {
+    char buf[200];
+    setColor(COLOR_TITLE, 0);
+    int tw = utf8Width(tr(S_STORY_TITLE));
+    printPad((SCREEN_W - tw) / 2, 1, tr(S_STORY_TITLE), tw);
+    setColor(8, 0);
+    snprintf(buf, sizeof buf, tr(S_STORY_PROGRESS), storyCleared(), STORY_CHAPTERS);
+    printPad((SCREEN_W - utf8Width(buf)) / 2, 2, buf, utf8Width(buf));
+
+    for (int i = 0; i < STORY_CHAPTERS; i++) {
+        const Chapter *ch = storyGet(i);
+        int col = i / (STORY_CHAPTERS / 2);                 /* 0: chuong 1-10, 1: chuong 11-20 */
+        int inCol = i % (STORY_CHAPTERS / 2);
+        int x = col == 0 ? STORY_COL1_X : STORY_COL2_X;
+        int y = STORY_LIST_Y + inCol + 2 * (inCol / 5) + 1; /* chua cho tieu de phan + 1 dong trong */
+        if (i % 5 == 0) {
+            setColor(11, 0);
+            printPad(x, y - 1, storyPartName(ch->part), STORY_COL_W);
+        }
+        const char *mark = "";
+        if (i < storyCleared()) mark = tr(S_STORY_MARK_CLEARED);
+        else if (!storyUnlocked(i)) mark = tr(S_STORY_MARK_LOCKED);
+        char title[160];
+        snprintf(title, sizeof title, " %2d. %s", i + 1, storyText(ch->title));
+        utf8Fit(buf, sizeof buf, title, STORY_COL_W - STORY_MARK_W, 1);  /* chua cho cho nhan ben phai */
+        size_t len = strlen(buf);
+        if (mark[0]) snprintf(buf + len, sizeof buf - len, " [%s]", mark);
+        int fg = i < storyCleared() ? 10 : (storyUnlocked(i) ? 7 : 8);
+        setColor(i == sel ? 0 : fg, i == sel ? COLOR_HILITE_BG : 0);
+        printPad(x, y, buf, STORY_COL_W);
+    }
+
+    /* thong tin chuong dang chon */
+    const Chapter *ch = storyGet(sel);
+    int y = STORY_INFO_Y;
+    setColor(COLOR_TITLE, 0);
+    snprintf(buf, sizeof buf, tr(S_STORY_CHAPTER), sel + 1, storyText(ch->title));
+    printPad(STORY_COL1_X, y, buf, SCREEN_W - 2 * STORY_COL1_X);
+    setColor(7, 0);
+    if (!storyUnlocked(sel)) {
+        setColor(8, 0);
+        printPad(STORY_COL1_X, y + 1, tr(S_STORY_LOCKED_HINT), SCREEN_W - 2 * STORY_COL1_X);
+        printPad(STORY_COL1_X, y + 2, "", SCREEN_W - 2 * STORY_COL1_X);
+    } else {
+        snprintf(buf, sizeof buf, tr(S_STORY_OPPONENT), storyText(ch->opponent));
+        printPad(STORY_COL1_X, y + 1, buf, STORY_COL_W);
+        snprintf(buf, sizeof buf, tr(S_STORY_LEVEL), levelName(ch->aiLevel));
+        printPad(STORY_COL1_X, y + 2, buf, STORY_COL_W);
+        snprintf(buf, sizeof buf, tr(S_STORY_TIME), ch->timeLimit / 60);
+        printPad(STORY_COL2_X, y + 1, buf, STORY_COL_W);
+        printPad(STORY_COL2_X, y + 2, tr(ch->allowUndo ? S_STORY_UNDO_YES : S_STORY_UNDO_NO), STORY_COL_W);
+    }
+    drawHelpLine(SCREEN_H - 2, tr(S_HELP_STORY_SELECT));
+    setColor(7, 0);
+}
+
+/* Man hinh loi thoai: ten phan, tieu de chuong, (ket qua), cac dong loi thoai, dong huong dan. */
+void drawStoryDialog(int chapterIdx, const char *result, int resultColor,
+                     const char *const lines[], int n, const char *help) {
+    char buf[200];
+    const Chapter *ch = storyGet(chapterIdx);
+    clearScreen();
+    showCursor(0);
+    setColor(8, 0);
+    printPad(STORY_DLG_X, 2, storyPartName(ch ? ch->part : 0), SCREEN_W - 2 * STORY_DLG_X);
+    setColor(COLOR_TITLE, 0);
+    snprintf(buf, sizeof buf, tr(S_STORY_CHAPTER), chapterIdx + 1, ch ? storyText(ch->title) : "");
+    printPad(STORY_DLG_X, 3, buf, SCREEN_W - 2 * STORY_DLG_X);
+    int y = 6;
+    if (result && result[0]) {
+        setColor(resultColor, 0);
+        printPad(STORY_DLG_X, 5, result, SCREEN_W - 2 * STORY_DLG_X);
+        y = 8;
+    }
+    for (int k = 0; k < n; k++) {
+        /* dong "Ten: ..." -> ten nguoi noi mau vang, cau noi mau trang sang */
+        const char *colon = strstr(lines[k], ": ");
+        int speakerLen = colon ? (int)(colon - lines[k]) : 0;
+        if (speakerLen > 0 && speakerLen <= 30) {
+            char who[100];
+            snprintf(who, sizeof who, "%.*s:", speakerLen, lines[k]);
+            int ww = utf8Width(who);
+            setColor(14, 0);
+            printAt(STORY_DLG_X, y, who);
+            setColor(15, 0);
+            printPad(STORY_DLG_X + ww, y, colon + 1, SCREEN_W - STORY_DLG_X - ww - 1);
+        } else {
+            setColor(7, 0);
+            printPad(STORY_DLG_X, y, lines[k], SCREEN_W - STORY_DLG_X - 1);
+        }
+        y += 2;
+    }
+    drawHelpLine(SCREEN_H - 2, help);
+    setColor(7, 0);
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "model.h"
 #include "storage.h"
+#include "story.h"
 /* ===================== VIEW: moi thu lien quan den man hinh =====================
  * Day la noi nhom chinh sua giao dien. Control chi goi cac ham duoi day va
  * KHONG in gi truc tiep, nen doi mau/bo cuc o day khong anh huong logic.
@@ -70,3 +71,14 @@ void clearRegion(int x, int y, int w, int h);
 void drawSaveList(int x, int y, FileName *names, int n);
 void clearSaveList(int x, int y);
 void drawHelpLine(int y, const char *text);
+/* ---- cot truyen ---- */
+#define STORY_COL1_X 2                       /* cot trai: chuong 1-10 */
+#define STORY_COL2_X 46                      /* cot phai: chuong 11-20 */
+#define STORY_COL_W 43
+#define STORY_MARK_W 9                       /* " [locked]" (test_logic kiem tra) */
+#define STORY_LIST_Y 4                       /* dong tieu de phan dau tien */
+#define STORY_INFO_Y 19                      /* thong tin chuong dang chon (3 dong) */
+#define STORY_DLG_X 3                        /* le trai man hinh loi thoai */
+void drawChapterSelect(int sel);
+void drawStoryDialog(int chapterIdx, const char *result, int resultColor,
+                     const char *const lines[], int n, const char *help);

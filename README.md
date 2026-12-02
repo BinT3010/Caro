@@ -82,6 +82,19 @@ Moi lan bam U xoa nuoc vua roi cua may **va** nuoc cua ban ngay truoc do, con tr
 de ban danh lai. Bam nhieu lan de lui nhieu nuoc; khong gioi han so lan, bang thong so hien so lan da dung.
 Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui duoc cac nuoc danh sau khi tai).
 
+### Cot truyen (choi voi may, offline)
+Menu chinh -> **Cot truyen**: "Duong den ngoi vuong caro" gom **20 chuong** chia 4 phan
+(Truong hoc, Khu vuc, Quoc gia, The gioi), moi chuong la 1 tran voi 1 doi thu co ten rieng.
+- Man hinh chon chuong: 2 cot (chuong 1-10 / 11-20), W/S chon, A/D doi cot, Enter vao chuong.
+  Chuong da thang ghi `[thang]`, chuong chua mo ghi `[khoa]`; ben duoi la doi thu, do kho, thoi gian, co duoc di lai khong.
+- Moi chuong: loi thoai truoc tran -> tran dau (nguoi cam X di truoc, doi thu cam O) -> loi thoai sau tran.
+  Thang thi mo khoa chuong sau (Enter: sang chuong moi); thua hoac hoa thi Enter de dau lai.
+- Trong tran: **khong luu/tai** (L/T), di lai (U) chi duoc o cac chuong cho phep (Phan 1), Esc de bo tran (khong tinh ket qua).
+  Tran cot truyen van duoc ghi vao Lich su dau.
+- Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N).
+- Noi dung chuong nam trong bang `CHAPTERS` cua `story.c` (ten, doi thu, do kho, thoi gian, loi thoai VI/EN).
+  Hien da viet loi thoai cho chuong 1-3; cac chuong khac dung cau chung cho den khi duoc viet.
+
 ## Doi chieu voi yeu cau de bai
 | Muc | Noi dung | Nam o dau |
 |---|---|---|
@@ -99,6 +112,7 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 | Them | Gioi han thoi gian 5/10/15 phut moi ben (kieu co vua), het gio la thua | `model.c` (turnClock...), `control.c` (timeMenu, readKey), `view.c` (drawTime) |
 | Them | Toan bo giao dien bang **tieng Viet co dau**; ten nguoi choi go duoc tieng Viet (toi da 20 ky tu), luu dung vao file luu / lich su / cai dat (UTF-8) | `view.c` (printText), `utf8.c`, `control.c` (readText), `storage.c` (sanitizeName) |
 | Them | Chon ngon ngu **Tieng Viet / English** trong Cai dat (Enter hoac A/D), doi ngay, luu vao `caro_settings.cfg` (`lang=vi` / `lang=en`). Ten mac dinh ("Người chơi 1" <-> "Player 1") doi theo ngon ngu | `lang.c` (tr), `storage.c` (settingsSetLanguage), `control.c` (toggleLanguage) |
+| Them | Che do **Cot truyen** 20 chuong dau voi may, mo khoa tung chuong, loi thoai 2 ngon ngu, luu tien trinh | `story.c` (du lieu, tien trinh), `control.c` (storyMenu), `view.c` (drawChapterSelect, drawStoryDialog) |
 
 ## Cau truc ma nguon
 - `model.c/h`: du lieu ban co + luat choi (khong dung Windows nen test duoc).
@@ -110,15 +124,16 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 - `ai.c/h`: may chon nuoc di (chi doc ban co, khong ve man hinh, khong dung Windows nen test duoc).
   Cham diem moi o trong theo cac "cua so" 5 o (tan cong + phong thu), muc Kho them chuoi nuoc 4 (VCF) va tim kiem 4 nuoc (alpha-beta).
 - `control.c/h`, `main.c`: luong game, doc phim, menu.
+- `story.c/h`: du lieu 20 chuong cot truyen + tien trinh (khong dung Windows nen test duoc).
 - `lang.c/h`: **toan bo chu hien thi** cua 2 ngon ngu (Tieng Viet, English). Code goi `tr(S_...)` thay vi viet chu thang.
   Them cau moi: them ma vao `enum StrId` trong `lang.h`, roi them ban dich cho CA HAI bang trong `lang.c`
   (test logic bao loi neu thieu ban dich, neu `%d`/`%s` cua 2 ban khac nhau, hoac cau qua dai so voi man hinh).
 - `utf8.c/h`: xu ly chuoi UTF-8 (dem ky tu, cat/can le theo ky tu, Backspace, so sanh khong phan biet hoa/thuong ca chu co dau).
 - `tests/test_logic.c`: kiem thu phan logic (khong bat buoc de nop bai). Chay trong VS Code:
   `Terminal > Run Task... > test logic`, hoac trong cmd:
-  `gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c -o test_logic.exe -lwinmm && test_logic.exe`
+  `gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c -o test_logic.exe -lwinmm && test_logic.exe`
 - `tests/ui_test.c`: kiem thu **giao dien** tu dong - tu mo cua so game, bam phim nhu nguoi choi va doc lai
-  man hinh de kiem tra 90 diem (menu, danh co, thang, luu/tai, dau may, di lai, dong ho, het gio, chu co dau, doi ngon ngu...).
+  man hinh de kiem tra 113 diem (menu, danh co, thang, luu/tai, dau may, di lai, dong ho, het gio, chu co dau, doi ngon ngu, cot truyen...).
   Chay trong thu muc rieng (huong dan o dau file); ket qua ghi vao `uitest.log`.
 
 ## Khac voi code cu

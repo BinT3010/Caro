@@ -116,6 +116,15 @@ static void typeUtf8(const char *s) {
     }
 }
 
+/* Cot trai cua man hinh chon chuong (chuong 1-10, 45 o dau dong y) co chua s? */
+static int leftHas(int y, const WCHAR *s) {
+    WCHAR half[46];
+    readScreen();
+    wcsncpy(half, wscr[y], 45);
+    half[45] = 0;
+    return wcsstr(half, s) != NULL;
+}
+
 static char cell(int r, int c) { readScreen(); return (char)wscr[2 * r + 2][4 * c + 5]; }
 static int countMarks(char m) {
     readScreen(); int n = 0;
@@ -162,6 +171,7 @@ int main(int argc, char **argv) {
     fputs("sound=0\nvolume=50\nname1=An\nname2=Bình\n", cfg);
     fclose(cfg);
     remove("caro_history.txt");
+    remove("caro_story.txt");                    /* cot truyen bat dau tu chuong 1 */
 
     STARTUPINFOA si;
     memset(&si, 0, sizeof si); si.cb = sizeof si;
@@ -179,8 +189,8 @@ int main(int argc, char **argv) {
 
     /* ================= A. Menu + 2 nguoi choi, 5 phut ================= */
     logp("\n=== A. MENU CHINH, VAN MOI 2 NGUOI, 5 PHUT ===\n");
-    check("Menu chinh hien 'C A R O' + 5 muc tieng Viet", waitFor("C A R O", 3000) && onScreen("Ván mới")
-          && onScreen("Tải ván") && onScreen("Lịch sử đấu") && onScreen("Cài đặt") && onScreen("Thoát"));
+    check("Menu chinh hien 'C A R O' + 6 muc tieng Viet", waitFor("C A R O", 3000) && onScreen("Ván mới")
+          && onScreen("Cốt truyện") && onScreen("Tải ván") && onScreen("Lịch sử đấu") && onScreen("Cài đặt") && onScreen("Thoát"));
     check("Dong huong dan menu co dau", onScreen("W/S hoặc mũi tên: chọn    Enter: đồng ý    Esc: quay lại"));
     enter();
     check("Menu VAN MOI co du 4 che do, chu 'Trung bình' khong bi cat",
@@ -365,7 +375,7 @@ int main(int argc, char **argv) {
     one[6] = "0 0 0 0 0 1 0 0 0 0 0 0";
     writeFile("hetgio.caro", "CARO-SAVE 1\nsize 12\np1 An\np2 Bình\nwins 0 0\ndraws 0\nelapsed 0\ncursor 0 0\nmode 0\nclock 300 3000 300000\nboard\n", empty);
     writeFile("mayhetgio.caro", "CARO-SAVE 1\nsize 12\np1 An\np2 Máy (Khó)\nwins 0 0\ndraws 0\nelapsed 0\ncursor 6 5\nmode 3\nclock 300 300000 100\nboard\n", one);
-    down(1); enter();
+    down(2); enter();
     check("Tai van: danh sach co hetgio.caro, mayhetgio.caro, van1.caro",
           waitFor("TẢI VÁN", 2000) && onScreen("File đã lưu:") && onScreen("hetgio.caro") && onScreen("mayhetgio.caro")
           && onScreen("van1.caro"));
@@ -380,7 +390,7 @@ int main(int argc, char **argv) {
     key('n');
     check("Ve menu sau khi het gio", waitFor("C A R O", 2000));
 
-    down(1); enter(); waitFor("TẢI VÁN", 2000);
+    down(2); enter(); waitFor("TẢI VÁN", 2000);
     text("mayhetgio"); enter();
     check("May (O) con 0,1 giay -> may het gio, nguoi thang",
           waitFor("HẾT GIỜ! CHÚC MỪNG An ĐÃ THẮNG Máy (Khó)", 5000));
@@ -388,9 +398,80 @@ int main(int argc, char **argv) {
     waitFor("Về menu!", 3000);
     key('n'); waitFor("C A R O", 2000);
 
+    /* ================= G. Cot truyen ================= */
+    logp("\n=== G. COT TRUYEN ===\n");
+    down(1); enter();
+    check("Cot truyen: tieu de + tien trinh 0/20", waitFor("CỐT TRUYỆN - ĐƯỜNG ĐẾN NGÔI VƯƠNG CARO", 2000)
+          && onScreen("Đã qua: 0 / 20 chương"));
+    check("Danh sach du 4 phan, chuong 1 va 20", onScreen("Phần 1 - Trường học") && onScreen("Phần 2 - Khu vực")
+          && onScreen("Phần 3 - Quốc gia") && onScreen("Phần 4 - Thế giới") && onScreen(" 1. Giờ ra chơi")
+          && onScreen("20. Chung kết thế giới"));
+    check("Ten dai nhat (chuong 19) khong bi cat", onScreen("19. Bán kết - Kình địch cuối cùng"));
+    check("Chuong 2 tro di bi khoa, chuong 1 thi khong", onScreen("Thách đấu cả lớp")
+          && !leftHas(5, L"[") && leftHas(6, L"[kh\x00F3" L"a]") && leftHas(16, L"[kh\x00F3" L"a]"));
+    check("Thong tin chuong 1: doi thu Tuấn, Dễ, 15 phut, duoc di lai", onScreen("Chương 1: Giờ ra chơi")
+          && onScreen("Đối thủ   : Tuấn") && onScreen("Độ khó    : Dễ") && onScreen("Thời gian : 15 phút mỗi bên")
+          && onScreen("Đi lại    : được (phím U)"));
+    dump("danh sach chuong");
+    arrow(VK_RIGHT);
+    check("Mui ten phai: sang cot phai (chuong 11, dang khoa)", waitFor("Chương 11: Trại huấn luyện", 1500)
+          && onScreen("Thắng chương trước để mở khóa chương này."));
+    arrow(VK_LEFT); down(1);
+    check("Chon chuong 2", waitFor("Chương 2: Thách đấu cả lớp", 1500));
+    enter();
+    check("Vao chuong dang khoa -> bao loi", waitFor("Chương này chưa mở khóa!", 1500));
+    arrow(VK_UP); enter();
+    check("Loi thoai truoc tran chuong 1", waitFor("Tuấn: Ê, làm ván caro không?", 2000) && onScreen("Phần 1 - Trường học")
+          && onScreen("Chương 1: Giờ ra chơi") && onScreen("Enter: bắt đầu trận đấu"));
+    dump("loi thoai chuong 1");
+    esc();
+    check("Esc o loi thoai -> ve danh sach chuong", waitFor("Đã qua: 0 / 20 chương", 2000));
+    enter(); waitFor("Tuấn: Ê", 2000); enter();
+    check("Vao tran: HUD che do cot truyen, doi thu Tuấn, 15 phut", waitFor("Chế độ: cốt truyện - chương 1", 3000)
+          && onScreen("[O] Tuấn") && onScreen("Giờ mỗi bên: 15 phút") && onScreen("Cốt truyện: không lưu/tải ván")
+          && onScreen("U: đi lại (đã dùng 0 lần)"));
+    dump("tran chuong 1");
+    key('l');
+    check("L trong cot truyen -> bao khong luu duoc", waitFor("Chế độ cốt truyện không lưu / tải ván giữa trận!", 1500));
+    key('t');
+    check("T trong cot truyen -> bao khong tai duoc", waitFor("Chế độ cốt truyện không lưu / tải ván giữa trận!", 1500)
+          && !seenNow("Nhập tên file"));
+    curR = curC = 0;
+    playAt(5, 5); Sleep(1200); syncCursor();
+    check("Cot truyen: may (Tuấn) danh lai", countMarks('X') == 1 && countMarks('O') == 1);
+    esc();
+    check("Esc: hoi bo tran", waitFor("Bỏ trận đấu và về danh sách chương?", 1500));
+    key('n');
+    check("N: o lai tran", waitFor("Chế độ: cốt truyện - chương 1", 1500) && countMarks('X') == 1);
+    esc(); waitFor("Bỏ trận đấu", 1500); key('y');
+    check("Y: bo tran -> ve danh sach, khong mo khoa chuong nao", waitFor("Đã qua: 0 / 20 chương", 2000));
+    esc();
+    check("Esc o danh sach -> menu chinh", waitFor("C A R O", 2000));
+
+    { FILE *sf = fopen("caro_story.txt", "w"); fputs("cleared=5\n", sf); fclose(sf); }   /* gia lap da qua 5 chuong */
+    down(1); enter();
+    check("Tien trinh doc tu file: 5/20, chon san chuong 6", waitFor("Đã qua: 5 / 20 chương", 2000)
+          && onScreen("Chương 6: Ông cụ công viên") && onScreen("Đối thủ   : Ông Tư") && onScreen("Độ khó    : Trung bình")
+          && onScreen("Đi lại    : không"));
+    check("Chuong 1-5 '[thắng]', chuong 6 mo, chuong 7 khoa", leftHas(5, L"[th\x1EAFng]") && leftHas(9, L"[th\x1EAFng]")
+          && !leftHas(12, L"[") && leftHas(13, L"[kh\x00F3" L"a]"));
+    dump("da qua 5 chuong");
+    enter();
+    check("Chuong chua viet loi thoai: dung cau chung", waitFor("Ông Tư đang chờ bạn ở bàn cờ.", 2000));
+    enter();
+    check("Chuong 6: HUD bao khong cho di lai", waitFor("Chế độ: cốt truyện - chương 6", 3000)
+          && onScreen("[O] Ông Tư") && onScreen("Chương này không cho đi lại"));
+    curR = curC = 0;
+    playAt(5, 5); Sleep(1200); syncCursor();
+    key('u');
+    check("Chuong 6: phim U bi chan, khong xoa quan", waitFor("Chương này không cho đi lại!", 1500)
+          && countMarks('X') == 1 && countMarks('O') == 1);
+    esc(); waitFor("Bỏ trận đấu", 1500); key('y');
+    waitFor("Đã qua: 5", 2000); esc(); waitFor("C A R O", 2000);
+
     /* ================= E. Lich su, Cai dat, Thoat ================= */
     logp("\n=== E. LICH SU, CAI DAT, THOAT ===\n");
-    down(2); enter();
+    down(3); enter();
     check("Lich su: 3 van (1 thang thuong + 2 het gio)", waitFor("LỊCH SỬ ĐẤU", 2000) && onScreen("Tổng: 3 ván"));
     check("Lich su ghi ten co dau 'Máy (Khó)', 'Bình', ket qua 'X thắng' / 'O thắng'", onScreen("Máy (Khó)")
           && onScreen("Bình") && onScreen("X thắng") && onScreen("O thắng"));
@@ -408,7 +489,7 @@ int main(int argc, char **argv) {
     }
     dump("lich su");
     esc(); waitFor("C A R O", 2000);
-    down(3); enter();
+    down(4); enter();
     check("Cai dat hien am thanh TẮT + ten An / Bình (dat ten khi thi dau khong doi Cai dat)", waitFor("CÀI ĐẶT", 2000)
           && onScreen("Âm thanh         : TẮT") && onScreen("Tên người chơi 1 : An") && onScreen("Tên người chơi 2 : Bình"));
     check("Cai dat co muc 'Ngôn ngữ : Tiếng Việt'", onScreen("Ngôn ngữ         : Tiếng Việt"));
@@ -425,7 +506,7 @@ int main(int argc, char **argv) {
 
     /* ================= F. Doi ngon ngu sang tieng Anh ================= */
     logp("\n=== F. NGON NGU: TIENG ANH ===\n");
-    down(3); enter(); waitFor("CÀI ĐẶT", 2000);
+    down(4); enter(); waitFor("CÀI ĐẶT", 2000);
     down(4); enter();                                     /* muc Ngon ngu: Enter -> English */
     check("Enter o muc Ngon ngu -> giao dien Cai dat doi ngay sang tieng Anh", waitFor("SETTINGS", 2000)
           && onScreen("Language         : English") && onScreen("Sound            : OFF")
@@ -438,7 +519,7 @@ int main(int argc, char **argv) {
     key('a');                                             /* A (= trai): doi sang English lan nua */
     check("Phim A: sang English lan nua", waitFor("Language         : English", 1500));
     esc();
-    check("Menu chinh bang tieng Anh", waitFor("New Game", 2000) && onScreen("Load Game") && onScreen("Match History")
+    check("Menu chinh bang tieng Anh", waitFor("New Game", 2000) && onScreen("Story") && onScreen("Load Game") && onScreen("Match History")
           && onScreen("Settings") && onScreen("Exit") && onScreen("W/S or arrow keys: select    Enter: OK    Esc: back"));
     {
         char buf[500]; readAll("caro_settings.cfg", buf, sizeof buf);
@@ -466,12 +547,12 @@ int main(int argc, char **argv) {
     esc();
     check("Tieng Anh: hoi thoat ve menu", waitFor("Back to menu?  Y: save and leave", 1500));
     key('n'); waitFor("New Game", 2000);
-    down(2); enter();
+    down(3); enter();
     check("Lich su tieng Anh", waitFor("MATCH HISTORY", 2000) && onScreen("Total: 3 games") && onScreen("Player X")
           && onScreen("Result") && onScreen("X wins") && onScreen("O wins"));
     esc(); waitFor("New Game", 2000);
 
-    down(4); enter();
+    down(5); enter();
     DWORD w = WaitForSingleObject(pi.hProcess, 4000);
     DWORD code = 99; GetExitCodeProcess(pi.hProcess, &code);
     check("Thoat: chuong trinh thoat, ma 0", w == WAIT_OBJECT_0 && code == 0);

@@ -14,6 +14,7 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
+#include "story.h"
 
 #define AI_DELAY_MS 350          /* may "suy nghi" mot chut cho nguoi choi kip nhin */
 
@@ -25,6 +26,10 @@ enum {
 };
 enum { PLAY_MENU = 0, PLAY_REPLAY = 1 };
 enum { TEXT_NAME = 0, TEXT_FILE = 1 };
+
+/* Ket qua tran cot truyen vua dau: RES_X_WIN / RES_O_WIN / RES_DRAW,
+ * RES_NONE = nguoi choi bo tran giua chung (Esc). */
+static int storyResult = RES_NONE;
 
 
 
@@ -258,6 +263,14 @@ static int processFinish(int res) {
     int lostToAi = aiLevel != AI_NONE && res == (AI_MARK == 1 ? RES_X_WIN : RES_O_WIN);
     soundPlay(res == RES_DRAW || lostToAi ? SND_DRAW : SND_WIN);
     winEffect(res);
+    if (storyChapter > 0) {                    /* cot truyen: sang man hinh loi thoai sau tran */
+        storyResult = res;
+        while (_kbhit()) _getch();             /* bo cac phim bam trong luc hieu ung */
+        drawHelpLine(PROMPT_Y, tr(S_STORY_PRESS_KEY));
+        showCursor(0);
+        readKey(0);
+        return PLAY_MENU;
+    }
     return end() ? PLAY_REPLAY : PLAY_MENU;
 }
 
@@ -315,6 +328,12 @@ static int aiMove(void) {
 /* Di lai (phim U) - CHI khi choi voi may: xoa nuoc vua roi cua may va nuoc cua
  * nguoi choi ngay truoc do, tra lai luot cho nguoi choi tai dung o do. */
 static void undoVsAi(void) {
+    const Chapter *ch = storyGet(storyChapter - 1);
+    if (ch && !ch->allowUndo) {
+        soundPlay(SND_ERROR);
+        showMessage(tr(S_STORY_NO_UNDO), 12);
+        return;
+    }
     if (aiLevel == AI_NONE) {
         soundPlay(SND_ERROR);
         showMessage(tr(S_UNDO_ONLY_AI), 12);
@@ -336,6 +355,14 @@ static void undoVsAi(void) {
     soundPlay(SND_LOAD);
     drawHud();
     showMessage(tr(S_UNDO_DONE), 10);
+}
+
+/* Cot truyen khong cho luu / tai giua tran. Tra ve 1 neu da chan (va bao loi). */
+static int storyBlocksSave(void) {
+    if (storyChapter == 0) return 0;
+    soundPlay(SND_ERROR);
+    showMessage(tr(S_STORY_NO_SAVE), 12);
+    return 1;
 }
 
 static int gameLoop(void) {
@@ -372,6 +399,7 @@ static int gameLoop(void) {
                 break;
 
             case 'L':                                   /* luu van (dong ho tam dung) */
+                if (storyBlocksSave()) break;
                 pauseClocks();
                 promptSave(PANEL_X, GAME_LIST_Y, PROMPT_Y);
                 drawHud();                              /* ve lai phan huong dan bi danh sach file de len */
@@ -381,6 +409,7 @@ static int gameLoop(void) {
                 break;
 
             case 'T':                                   /* tai van */
+                if (storyBlocksSave()) break;
                 pauseClocks();
                 if (promptLoad(PANEL_X, GAME_LIST_Y, PROMPT_Y)) {
                     drawGameScreen();
@@ -395,6 +424,13 @@ static int gameLoop(void) {
 
             case KEY_ESC:
                 pauseClocks();
+                if (storyChapter > 0) {                 /* cot truyen: hoi bo tran (khong tinh ket qua) */
+                    if (confirm(tr(S_STORY_ASK_QUIT))) { storyResult = RES_NONE; return PLAY_MENU; }
+                    showCursor(1);
+                    placeCursor();
+                    resumeClocks();
+                    break;
+                }
                 if (askLeave()) return PLAY_MENU;
                 drawHud();                              /* co the da hien danh sach file khi chon Y roi huy */
                 showCursor(1);
@@ -602,16 +638,132 @@ static void newGameMenu(void) {
     }
 }
 
+/* ---------------- cot truyen ---------------- */
+
+/* Cho Enter (tra ve 1) hoac Esc (tra ve 0). */
+static int waitEnterEsc(void) {
+    for (;;) {
+        int key = readKey(0);
+        if (key == KEY_ENTER) return 1;
+        if (key == KEY_ESC) return 0;
+    }
+}
+
+/* Man hinh chon chuong. Tra ve chi so chuong (0..19) hoac -1 neu quay lai. */
+static int chapterSelect(int sel) {
+    const int half = STORY_CHAPTERS / 2;
+    clearScreen();
+    showCursor(0);
+    for (;;) {
+        drawChapterSelect(sel);
+        int key = readKey(0);
+        clearMessage();
+        if (key == KEY_UP) { sel = (sel + STORY_CHAPTERS - 1) % STORY_CHAPTERS; soundPlay(SND_MENU); }
+        else if (key == KEY_DOWN) { sel = (sel + 1) % STORY_CHAPTERS; soundPlay(SND_MENU); }
+        else if (key == KEY_LEFT || key == KEY_RIGHT) { sel = (sel + half) % STORY_CHAPTERS; soundPlay(SND_MENU); }
+        else if (key == KEY_ENTER) {
+            if (storyUnlocked(sel)) return sel;
+            soundPlay(SND_ERROR);
+            showMessage(tr(S_STORY_LOCKED), 12);
+        }
+        else if (key == KEY_ESC) return -1;
+    }
+}
+
+/* Loi thoai truoc tran. Tra ve 1 = vao tran, 0 = quay lai danh sach chuong. */
+static int storyIntro(int idx) {
+    const Chapter *ch = storyGet(idx);
+    const char *lines[STORY_INTRO_LINES];
+    char generic[200];
+    int n = 0;
+    for (int k = 0; k < STORY_INTRO_LINES; k++)
+        if (ch->intro[k].vi) lines[n++] = storyText(ch->intro[k]);
+    if (n == 0) {                               /* chuong chua viet loi thoai: cau chung */
+        snprintf(generic, sizeof generic, tr(S_STORY_GENERIC_INTRO), storyText(ch->opponent));
+        lines[n++] = generic;
+    }
+    drawStoryDialog(idx, NULL, 7, lines, n, tr(S_HELP_STORY_INTRO));
+    return waitEnterEsc();
+}
+
+/* Dau 1 tran cua chuong idx. Ket qua nam trong storyResult. */
+static void storyPlay(int idx) {
+    const Chapter *ch = storyGet(idx);
+    resetSession();                             /* nguoi choi (X) lay ten tu Cai dat */
+    snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", storyText(ch->opponent));
+    aiLevel = ch->aiLevel;
+    timeLimitSec = ch->timeLimit;
+    storyChapter = idx + 1;
+    storyResult = RES_NONE;
+    soundPlay(SND_START);
+    startGame();
+    gameLoop();
+    storyChapter = 0;
+}
+
+/* Loi thoai sau tran. Tra ve chuong se dau tiep (idx: dau lai, idx+1: chuong sau),
+ * -1 = ve danh sach chuong. *won = 1 neu vua thang chuong nay. */
+static int storyOutro(int idx, int *won) {
+    const Chapter *ch = storyGet(idx);
+    const int last = idx == STORY_CHAPTERS - 1;
+    const char *lines[STORY_OUTRO_LINES + 1];
+    int n = 0;
+    *won = storyResult == (AI_MARK == 1 ? RES_O_WIN : RES_X_WIN);
+    if (storyResult == RES_DRAW) {
+        lines[n++] = tr(S_STORY_DRAW);
+    } else {
+        const StoryText *src = *won ? ch->win : ch->lose;
+        for (int k = 0; k < STORY_OUTRO_LINES; k++)
+            if (src[k].vi) lines[n++] = storyText(src[k]);
+        if (n == 0) lines[n++] = tr(*won ? S_STORY_GENERIC_WIN : S_STORY_GENERIC_LOSE);
+    }
+    if (*won) {
+        storyMarkWon(idx);
+        storySave();
+        if (last) lines[n++] = tr(S_STORY_FINAL);
+    }
+    const char *result = tr(*won ? S_STORY_RESULT_WIN : (storyResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE));
+    int color = *won ? 10 : (storyResult == RES_DRAW ? 14 : 12);
+    const char *help = tr(*won ? (last ? S_HELP_STORY_DONE : S_HELP_STORY_WIN) : S_HELP_STORY_LOSE);
+    drawStoryDialog(idx, result, color, lines, n, help);
+    if (!waitEnterEsc() || (*won && last)) return -1;
+    return *won ? idx + 1 : idx;
+}
+
+/* Che do cot truyen: chon chuong -> loi thoai -> tran dau -> loi thoai -> ... */
+static void storyMenu(void) {
+    storyLoad();
+    int sel = storyCleared() < STORY_CHAPTERS ? storyCleared() : STORY_CHAPTERS - 1;
+    for (;;) {
+        int idx = chapterSelect(sel);
+        if (idx < 0) return;
+        sel = idx;
+        int showIntro = 1;
+        for (;;) {
+            if (showIntro && !storyIntro(idx)) break;
+            storyPlay(idx);
+            if (storyResult == RES_NONE) break;          /* bo tran giua chung */
+            int won;
+            int next = storyOutro(idx, &won);
+            if (won && idx + 1 < STORY_CHAPTERS) sel = idx + 1;
+            if (next < 0) break;
+            showIntro = next != idx;                     /* dau lai: vao tran ngay, khong doc lai loi thoai */
+            idx = next;
+        }
+    }
+}
+
 void mainMenu(void) {
     for (;;) {
         /* tao lai moi lan: ngon ngu co the vua doi trong Cai dat */
-        const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
+        const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_STORY), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
-        switch (runMenu("C A R O", items, 5)) {
+        switch (runMenu("C A R O", items, 6)) {
             case 0: newGameMenu(); break;
-            case 1: loadFromMenu(); break;
-            case 2: historyScreen(); break;
-            case 3: settingsScreen(); break;
+            case 1: storyMenu(); break;
+            case 2: loadFromMenu(); break;
+            case 3: historyScreen(); break;
+            case 4: settingsScreen(); break;
             default: return;
         }
     }
