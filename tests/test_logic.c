@@ -1,6 +1,6 @@
 /* Kiem thu phan logic (model + storage + sound), KHONG can man hinh console.
  * Bien dich va chay tu thu muc du an:
- *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c portrait.c board.c -o test_logic.exe -lwinmm
+ *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c avatar.c board.c -o test_logic.exe -lwinmm -lgdi32
  *   test_logic.exe
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -16,7 +16,7 @@
 #include "lang.h"
 #include "story.h"
 #include "board.h"
-#include "portrait.h"
+#include "avatar.h"
 #include "view.h"   /* chi lay hang so man hinh (SCREEN_W, HUD_W) */
 #include <stdlib.h>
 
@@ -661,14 +661,39 @@ static int storyGroupOk(const StoryLine *lines, int max) {
     return 1;
 }
 
-static int portraitOk(const char *const *px, int w, int h) {
-    if (!px) return 0;
-    for (int y = 0; y < h; y++) {
-        if (!px[y] || (int)strlen(px[y]) != w) return 0;
-        for (int x = 0; x < w; x++)
-            if (px[y][x] != '.' && portraitColor(px[y][x]) < 0) return 0;
+/* Ve chan dung vao anh nho trong bo nho; tra ve so mau khac nhau (de biet co ve that hay khong)
+ * va ghi mau trung binh vao *avg. */
+static int avatarColors(int who, int mode, unsigned *avg) {
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = 50;
+    bi.bmiHeader.biHeight = -60;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    void *bits = NULL;
+    HDC mem = CreateCompatibleDC(NULL);
+    HBITMAP bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!bmp) { DeleteDC(mem); return 0; }
+    HGDIOBJ old = SelectObject(mem, bmp);
+    avatarDraw(mem, 0, 0, 50, 60, who, mode, 1.0);
+    GdiFlush();
+    static unsigned seen[3000];
+    int n = 0;
+    unsigned long long sum = 0;
+    const unsigned *px = (const unsigned *)bits;
+    for (int i = 0; i < 50 * 60; i++) {
+        unsigned c = px[i] & 0xFFFFFF;
+        sum += (c & 0xFF) + ((c >> 8) & 0xFF) + ((c >> 16) & 0xFF);
+        int k = 0;
+        while (k < n && seen[k] != c) k++;
+        if (k == n && n < 3000) seen[n++] = c;
     }
-    return 1;
+    *avg = (unsigned)(sum / (50 * 60 * 3));
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    return n;
 }
 
 static void testStory(void) {
@@ -689,20 +714,20 @@ static void testStory(void) {
     /* nhan vat + chan dung */
     int charsOk = 1;
     for (int c = 0; c < CH_COUNT; c++) {
-        if (!portraitOk(portraitPixels(c), PORTRAIT_W, PORTRAIT_PX_H)) { charsOk = 0; printf("    chan dung %d sai\n", c); }
         for (int l = 0; l < LANG_COUNT; l++) {
             langSet(l);
             int w = utf8Width(storyCharName(c));
-            if (c != CH_YOU && (w == 0 || w > PORTRAIT_W - 2)) { charsOk = 0; printf("    ten nhan vat %d sai\n", c); }
+            if (c != CH_YOU && (w == 0 || w > 18)) { charsOk = 0; printf("    ten nhan vat %d sai\n", c); }
         }
         if (storyCharColor(c) < 1 || storyCharColor(c) > 15) charsOk = 0;
+        unsigned avgN, avgS;
+        int nN = avatarColors(c, AV_NORMAL, &avgN);
+        avatarColors(c, AV_SHADOW, &avgS);
+        if (nN < 40 || avgS >= avgN) { charsOk = 0; printf("    chan dung %d sai (%d mau)\n", c, nN); }
     }
     langSet(LANG_VI);
     CHECK(charsOk);
-    CHECK(portraitOk(vsPixels(), VS_W, VS_PX_H));
-    CHECK(portraitPixels(-1) == NULL && portraitPixels(CH_COUNT) == NULL);
-    CHECK(portraitColor('.') == -1 && portraitColor('k') == 0 && portraitColor('w') == 15 && portraitColor('y') == 14);
-    CHECK(portraitDimColor(14) == 7 && portraitDimColor(4) == 0);
+    avatarFreeCache();
     CHECK(strcmp(storyCharName(CH_YOU), settings.name[0]) == 0 && strcmp(storyCharName(CH_NARRATOR), "") == 0);
     CHECK(strcmp(storyCharName(CH_ONGTU), "Ông Tư") == 0);
 
@@ -749,13 +774,13 @@ static void testStory(void) {
     int uiOk = 1;
     static const StrId buttons[] = { S_GUI_PLAY, S_GUI_START_MATCH, S_GUI_BACK_LIST, S_GUI_NEXT_CHAPTER, S_GUI_REMATCH,
                                      S_GUI_CONTINUE, S_GUI_KEEP_PLAYING, S_GUI_CONFIRM_YES, S_GUI_LOCKED };
-    static const StrId small[] = { S_GUI_UNDO, S_GUI_GIVE_UP, S_GUI_SKIP };
+    static const StrId smallBtns[] = { S_GUI_UNDO, S_GUI_GIVE_UP, S_GUI_SKIP };
     for (int l = 0; l < LANG_COUNT; l++) {
         char b[200];
         for (size_t k = 0; k < sizeof buttons / sizeof buttons[0]; k++)
             if (utf8Width(trIn(l, buttons[k])) > 22) { uiOk = 0; printf("    nut qua dai: %d\n", (int)buttons[k]); }
-        for (size_t k = 0; k < sizeof small / sizeof small[0]; k++)
-            if (utf8Width(trIn(l, small[k])) > 15) { uiOk = 0; printf("    nut nho qua dai: %d\n", (int)small[k]); }
+        for (size_t k = 0; k < sizeof smallBtns / sizeof smallBtns[0]; k++)
+            if (utf8Width(trIn(l, smallBtns[k])) > 15) { uiOk = 0; printf("    nut nho qua dai: %d\n", (int)smallBtns[k]); }
         for (int r = S_STORY_RESULT_WIN; r <= S_STORY_RESULT_DRAW; r++)
             if (utf8Width(trIn(l, (StrId)r)) > 14) uiOk = 0;                 /* chu to trong khung ket qua */
         if (utf8Width(trIn(l, S_GUI_HINT_SELECT)) > 90 || utf8Width(trIn(l, S_GUI_HINT_DIALOG)) > 90

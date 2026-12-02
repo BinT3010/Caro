@@ -142,7 +142,7 @@ static const char *const VI[S_COUNT] = {
     [S_GUI_CLICK_CONTINUE] = "Nhấn Enter hoặc nhấp chuột để tiếp tục",
     [S_GUI_HINT_SELECT] = "↑↓ chọn chương   ←→ đổi phần   Enter vào chương   Esc về menu",
     [S_GUI_HINT_DIALOG] = "Enter / Space / nhấp chuột: câu tiếp   Esc: bỏ qua lời thoại",
-    [S_GUI_HINT_MATCH] = "Chuột hoặc phím mũi tên + Enter: đánh   U: đi lại   Esc: bỏ trận",
+    [S_GUI_HINT_MATCH] = "Chuột hoặc phím mũi tên + Enter để đánh",
 
     [S_MENU_STORY] = "Cốt truyện",
     [S_STORY_PROGRESS] = "Đã qua: %d / %d chương",
@@ -301,7 +301,7 @@ static const char *const EN[S_COUNT] = {
     [S_GUI_CLICK_CONTINUE] = "Press Enter or click to continue",
     [S_GUI_HINT_SELECT] = "↑↓ select   ←→ change part   Enter play   Esc back to menu",
     [S_GUI_HINT_DIALOG] = "Enter / Space / click: next line   Esc: skip dialogue",
-    [S_GUI_HINT_MATCH] = "Mouse or arrow keys + Enter: play   U: undo   Esc: give up",
+    [S_GUI_HINT_MATCH] = "Mouse or arrow keys + Enter to play",
 
     [S_MENU_STORY] = "Story",
     [S_STORY_PROGRESS] = "Cleared: %d / %d chapters",

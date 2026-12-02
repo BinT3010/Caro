@@ -18,7 +18,7 @@
 #include "story.h"
 #include "board.h"
 #include "ai.h"
-#include "portrait.h"
+#include "avatar.h"
 #include "lang.h"
 #include "sound.h"
 #include "storage.h"
@@ -48,7 +48,7 @@ static HWND hwnd;
 static int running;
 static double scale = 1.0;
 static HDC dc;                  /* DC cua anh dem dang ve */
-static HFONT fTitle, fH1, fH2, fBody, fBodyI, fSmall, fBold, fBig, fHand, fNum;
+static HFONT fTitle, fH1, fH2, fBody, fBodyI, fSmall, fBold, fBig, fHand, fNum, fVS;
 
 static int screen;
 static int sel;                 /* chuong dang chon (0..19) */
@@ -80,12 +80,6 @@ static char toast[200];
 static DWORD toastTick;
 
 /* ---------------- bang mau ---------------- */
-static const COLORREF PAL[16] = {
-    RGB(12, 12, 12), RGB(0, 55, 218), RGB(19, 161, 14), RGB(58, 150, 221), RGB(197, 15, 31),
-    RGB(136, 23, 152), RGB(193, 156, 0), RGB(204, 204, 204), RGB(118, 118, 118), RGB(59, 120, 255),
-    RGB(22, 198, 12), RGB(97, 214, 214), RGB(231, 72, 86), RGB(180, 0, 158), RGB(249, 241, 165),
-    RGB(242, 242, 242)
-};
 static const COLORREF PART_COLOR[STORY_PARTS] = {
     RGB(245, 158, 11), RGB(16, 185, 129), RGB(59, 130, 246), RGB(168, 85, 247)
 };
@@ -206,6 +200,18 @@ static void textBox(int x, int y, int w, int h, const char *s, HFONT f, COLORREF
     typewriter(x, y, w, copy, 100000, f, c, lineH, rows < 1 ? 1 : rows);
 }
 
+/* Cat chuoi UTF-8 cho vua `maxW` (logic), them "..." neu phai cat. */
+static void fitText(char *s, size_t cap, HFONT f, int maxW) {
+    if (textW(s, f) <= maxW) return;
+    size_t n = strlen(s);
+    while (n > 0) {
+        do { n--; } while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80);   /* lui ve dau 1 ky tu */
+        char tmp[400];
+        snprintf(tmp, sizeof tmp, "%.*s...", (int)n, s);
+        if (textW(tmp, f) <= maxW) { snprintf(s, cap, "%s", tmp); return; }
+    }
+}
+
 static void addHit(int x, int y, int w, int h, int id) {
     if (hitCount < (int)(sizeof hits / sizeof hits[0])) {
         RECT r = { x, y, x + w, y + h };
@@ -233,36 +239,24 @@ static void chip(int x, int y, const char *s, COLORREF color) {   /* nhan nho bo
 }
 
 
-/* ---------------- chan dung pixel art ---------------- */
-enum { PM_NORMAL, PM_DIM, PM_SHADOW };
+/* ---------------- chan dung ---------------- */
+enum { PM_NORMAL = AV_NORMAL, PM_DIM = AV_DIM, PM_SHADOW = AV_SHADOW };
 
-static void pixels(int x, int y, int px, const char *const *rows, int w, int h, int mode, COLORREF bg, int transparentBg) {
-    for (int r = 0; r < h; r++) {
-        int c = 0;
-        while (c < w) {                         /* gop cac diem lien tiep cung mau thanh 1 hinh chu nhat */
-            int v = portraitColor(rows[r][c]);
-            int run = 1;
-            while (c + run < w && rows[r][c + run] == rows[r][c]) run++;
-            if (v >= 0 || !transparentBg) {
-                COLORREF col;
-                if (v < 0) col = bg;
-                else if (mode == PM_DIM) col = PAL[portraitDimColor(v)];
-                else if (mode == PM_SHADOW) col = RGB(17, 20, 28);
-                else col = PAL[v];
-                fill(x + c * px, y + r * px, run * px, px, col);
-            }
-            c += run;
-        }
-    }
+/* The chan dung co khung mau (w x h logic, ti le 5:6). Khi dang mo hop hoi (dimAmt > 0) ve kieu toi. */
+static void portraitCard(int x, int y, int w, int h, int who, int mode, COLORREF frame) {
+    int pad = w / 22 + 3;
+    roundBox(x - pad + 4, y - pad + 6, w + 2 * pad, h + 2 * pad, 20, RGB(5, 8, 16), RGB(5, 8, 16), 0);   /* bong do */
+    roundBox(x - pad, y - pad, w + 2 * pad, h + 2 * pad, 20, frame, frame, 0);
+    avatarDraw(dc, x, y, w, h, who, dimAmt > 0 && mode == PM_NORMAL ? PM_DIM : mode, scale);
 }
 
-/* The chan dung co khung. lift: nang len (nhan vat dang noi). */
-static void portraitCard(int x, int y, int px, int who, int mode, COLORREF frame) {
-    int w = PORTRAIT_W * px, h = PORTRAIT_PX_H * px, pad = px;
-    roundBox(x - pad + 4, y - pad + 6, w + 2 * pad, h + 2 * pad, 18, RGB(5, 8, 16), RGB(5, 8, 16), 0);  /* bong do */
-    roundBox(x - pad, y - pad, w + 2 * pad, h + 2 * pad, 18, frame, frame, 0);
-    COLORREF bg = mode == PM_SHADOW ? RGB(71, 85, 105) : (mode == PM_DIM ? RGB(88, 88, 92) : RGB(118, 118, 118));
-    pixels(x, y, px, portraitPixels(who), PORTRAIT_W, PORTRAIT_PX_H, mode, bg, 0);
+/* Chu "VS" lon co bong (giua 2 nhan vat). */
+static void drawVS(int cx, int y) {
+    int wv = textW("V", fVS), ws = textW("S", fVS), x = cx - (wv + ws) / 2;
+    text(x + 4, y + 5, "V", fVS, RGB(5, 8, 16));
+    text(x + wv + 4, y + 5, "S", fVS, RGB(5, 8, 16));
+    text(x, y, "V", fVS, RGB(250, 204, 21));
+    text(x + wv, y, "S", fVS, RGB(239, 68, 68));
 }
 
 static void namePill(int cx, int y, const char *name, COLORREF color, int active) {
@@ -283,6 +277,7 @@ static COLORREF charColor(int who) {
 
 /* ---------------- canh nen theo phan ---------------- */
 static unsigned rngState;
+static int bgNoBanner;           /* man thi dau: an bang chu trang tri cua canh nen */
 static int rnd(int n) { rngState = rngState * 1103515245u + 12345u; return (int)((rngState >> 16) % (unsigned)n); }
 
 static void bgSchool(void) {
@@ -338,8 +333,10 @@ static void bgNational(void) {
     }
     fill(0, 560, LW, 160, RGB(24, 24, 48));
     fill(0, 556, LW, 6, RGB(234, 179, 8));
-    roundBox(380, 40, 440, 56, 10, RGB(185, 28, 28), RGB(250, 204, 21), 2);
-    textC(600, 52, "VIETNAM CARO CHAMPIONSHIP", fBold, RGB(254, 243, 199));
+    if (!bgNoBanner) {
+        roundBox(380, 40, 440, 56, 10, RGB(185, 28, 28), RGB(250, 204, 21), 2);
+        textC(600, 52, "VIETNAM CARO CHAMPIONSHIP", fBold, RGB(254, 243, 199));
+    }
 }
 
 static void bgWorld(void) {
@@ -357,7 +354,7 @@ static void bgWorld(void) {
     }
     fill(0, 560, LW, 160, RGB(15, 10, 30));
     fill(0, 556, LW, 4, RGB(201, 162, 39));
-    textC(900, 26, "CARO WORLD CHAMPIONSHIP", fBold, RGB(201, 162, 39));
+    if (!bgNoBanner) textC(900, 26, "CARO WORLD CHAMPIONSHIP", fBold, RGB(201, 162, 39));
 }
 
 static void background(int part) {
@@ -465,7 +462,7 @@ static void drawSelect(void) {
 
     /* khung thong tin ben phai */
     roundBox(560, 92, 604, 600, 22, C_PANEL, C_LINE, 1);
-    portraitCard(600, 132, 9, ch->opponent, open ? PM_NORMAL : PM_SHADOW, open ? pc : C_LINE);
+    portraitCard(600, 132, 180, 216, ch->opponent, open ? PM_NORMAL : PM_SHADOW, open ? pc : C_LINE);
     int ix = 820;
     snprintf(b, sizeof b, tr(S_STORY_CHAPTER_NO), sel + 1);
     text(ix, 124, b, fBold, pc);
@@ -612,10 +609,10 @@ static void drawDialog(void) {
     int who = dlgIdx < dlgCount ? dlgLines[dlgIdx].who : CH_NARRATOR;
     int leftOn = who == CH_YOU || who == CH_NARRATOR;
     int rightOn = who != CH_YOU;
-    int px = 10, cw = PORTRAIT_W * px;
+    int cw = 200, chh = 240;
     int ly = 110 - (who == CH_YOU ? 10 : 0), ry = 110 - (who > CH_YOU ? 10 : 0);
-    portraitCard(110, ly, px, CH_YOU, leftOn ? PM_NORMAL : PM_DIM, who == CH_YOU ? charColor(CH_YOU) : RGB(226, 232, 240));
-    portraitCard(LW - 110 - cw, ry, px, dlgRight, rightOn ? PM_NORMAL : PM_DIM,
+    portraitCard(110, ly, cw, chh, CH_YOU, leftOn ? PM_NORMAL : PM_DIM, who == CH_YOU ? charColor(CH_YOU) : RGB(226, 232, 240));
+    portraitCard(LW - 110 - cw, ry, cw, chh, dlgRight, rightOn ? PM_NORMAL : PM_DIM,
                  who == dlgRight ? charColor(dlgRight) : RGB(226, 232, 240));
     namePill(110 + cw / 2, 382, storyCharName(CH_YOU), charColor(CH_YOU), who == CH_YOU);
     namePill(LW - 110 - cw / 2, 382, storyCharName(dlgRight), charColor(dlgRight), who == dlgRight);
@@ -623,14 +620,14 @@ static void drawDialog(void) {
     /* giua: VS truoc tran / ket qua sau tran */
     if (dlgMode == DLG_INTRO) {
         roundBox(470, 168, 260, 150, 24, RGB(15, 23, 42), RGB(15, 23, 42), 0);
-        pixels(510, 186, 9, vsPixels(), VS_W, VS_PX_H, PM_NORMAL, 0, 1);
+        drawVS(600, 164);
         snprintf(b, sizeof b, tr(S_STORY_MATCH_INFO), levelName(ch->aiLevel), ch->timeLimit / 60);
         textC(600, 266, b, fSmall, C_MUTED);
         textC(600, 288, storyText(storyBoard(ch->part)->name), fSmall, PART_COLOR[ch->part]);
     } else {
         COLORREF rc = dlgWon ? C_WIN : (dlgResult == RES_DRAW ? C_DRAW : C_LOSE);
         const char *res = tr(dlgWon ? S_STORY_RESULT_WIN : (dlgResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE));
-        roundBox(420, 168, 360, 150, 24, RGB(15, 23, 42), rc, 3);
+        roundBox(380, 168, 440, 150, 24, RGB(15, 23, 42), rc, 3);
         if (dlgTimeout) textC(600, 184, tr(S_GUI_TIMEOUT), fBold, C_MUTED);
         textC(600, 206, res, fBig, rc);
         if (dlgSub[0]) textC(600, 278, dlgSub, fBody, C_TEXT);
@@ -787,15 +784,15 @@ static void guiUndo(void) {
 
 /* Vi tri ban co tren man hinh */
 static void boardGeom(int *bx, int *by, int *cell) {
-    int areaX = 28, areaY = 70, areaW = 760, areaH = 612;
+    int areaX = 20, areaY = 8, areaW = 776, areaH = 704;   /* gan het chieu cao cua so */
     int style = storyBoard(curCh()->part)->style;
-    int padTop = style == BOARD_STYLE_PAPER ? 58 : 24, padSide = style == BOARD_STYLE_PAPER ? 48 : 24;
-    int c1 = (areaW - 2 * padSide) / bd.cols, c2 = (areaH - padTop - 20) / bd.rows;
+    int padTop = style == BOARD_STYLE_PAPER ? 42 : 26, padSide = style == BOARD_STYLE_PAPER ? 48 : 26;
+    int c1 = (areaW - 2 * padSide) / bd.cols, c2 = (areaH - padTop - 18) / bd.rows;
     int c = c1 < c2 ? c1 : c2;
     if (c > 44) c = 44;
     *cell = c;
     *bx = areaX + (areaW - c * bd.cols) / 2 + (style == BOARD_STYLE_PAPER ? 12 : 0);
-    *by = areaY + padTop + (areaH - padTop - 20 - c * bd.rows) / 2;
+    *by = areaY + padTop + (areaH - padTop - 18 - c * bd.rows) / 2;
 }
 
 static void drawPiece(int style, int mark, int cx, int cy, int cell, int fresh) {
@@ -832,19 +829,19 @@ static void drawBoardArea(void) {
     COLORREF grid, bg;
 
     if (style == BOARD_STYLE_PAPER) {                          /* to giay vo co gay xoan */
-        int sx = bx - 60, sy = by - 58, sw = bw + 80, sh = bh + 78;
+        int sx = bx - 56, sy = by - 42, sw = bw + 74, sh = bh + 56;
         fill(sx + 8, sy + 10, sw, sh, RGB(120, 90, 60));         /* bong */
         fill(sx, sy, sw, sh, RGB(255, 253, 245));
         bg = RGB(255, 253, 245);
         grid = RGB(160, 196, 232);
         for (int x = sx + 22; x < sx + sw - 10; x += 26) {       /* lo xoan */
-            disc(x, sy + 14, 5, RGB(90, 90, 100));
-            ring(x, sy + 4, 8, 3, RGB(160, 160, 170));
+            disc(x, sy + 12, 4, RGB(90, 90, 100));
+            ring(x, sy + 3, 7, 3, RGB(160, 160, 170));
         }
-        line(bx - 16, sy + 26, bx - 16, sy + sh - 4, 2, RGB(248, 113, 113));   /* le do */
+        line(bx - 14, sy + 20, bx - 14, sy + sh - 4, 2, RGB(248, 113, 113));   /* le do */
         char b[200];
         snprintf(b, sizeof b, "%s  -  %s", storyText(ch->title), storyCharName(CH_YOU));
-        text(bx, sy + 26, b, fHand, RGB(37, 99, 235));
+        text(bx, sy + 16, b, fHand, RGB(37, 99, 235));
     } else if (style == BOARD_STYLE_WOOD) {
         bg = RGB(222, 177, 116);
         grid = RGB(110, 72, 36);
@@ -924,7 +921,7 @@ static void playerPanel(int y, int who, int idx, int active) {
     char b[64];
     COLORREF cc = charColor(who);
     roundBox(816, y, 352, 196, 22, C_PANEL, active ? cc : C_LINE, active ? 3 : 1);
-    portraitCard(840, y + 22, 5, who, active || matchOver ? PM_NORMAL : PM_DIM, active ? cc : C_LINE);
+    portraitCard(842, y + 26, 100, 120, who, active || matchOver ? PM_NORMAL : PM_DIM, active ? cc : C_LINE);
     int tx = 960;
     text(tx, y + 20, storyCharName(who), fH2, cc);
     text(tx, y + 52, idx == 0 ? "X" : "O", fBold, idx == 0 ? RGB(96, 165, 250) : RGB(251, 113, 133));
@@ -941,19 +938,37 @@ static void playerPanel(int y, int who, int idx, int active) {
 static void drawMatch(void) {
     char b[200];
     const Chapter *ch = curCh();
+    bgNoBanner = 1;
     backgroundDim(ch->part, 0.55);
+    bgNoBanner = 0;
     if (confirmQuit) dimAmt = 0.6;                 /* hop hoi bo tran: lam toi moi thu phia sau */
-    topBar(dlgChapter);
     drawBoardArea();
+    {                                              /* ten phan + ten chuong (dau khung ben phai) */
+        char t[200];
+        snprintf(t, sizeof t, tr(S_STORY_CHAPTER), dlgChapter + 1, storyText(ch->title));
+        text(818, 10, storyPartName(ch->part), fSmall, PART_COLOR[ch->part]);
+        fitText(t, sizeof t, fBold, 350);
+        text(818, 32, t, fBold, C_TEXT);
+    }
 
     int myTurn = bd.turn == 1 && !matchOver;
     playerPanel(70, ch->opponent, 1, !myTurn && !matchOver);
     /* trang thai giua 2 khung */
-    roundBox(816, 280, 352, 56, 18, C_PANEL2, C_PANEL2, 0);
+    if (matchOver) {                               /* ket qua: o giua 2 khung, nhap nhay */
+        COLORREF rc = matchResult == RES_X_WIN ? C_WIN : (matchResult == RES_DRAW ? C_DRAW : C_LOSE);
+        int pulse = ((GetTickCount() - overTick) / 300) % 2 == 0;
+        roundBox(816, 276, 352, 64, 20, pulse ? rc : mix(rc, C_PANEL, 0.3), rc, 0);
+        const char *res = tr(matchResult == RES_X_WIN ? S_STORY_RESULT_WIN : (matchResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE));
+        if (matchTimeout) {
+            text(832, 284, tr(S_GUI_TIMEOUT), fSmall, RGB(15, 23, 42));
+            textC(1004, 290, res, fH1, RGB(15, 23, 42));
+        } else {
+            textC(992, 290, res, fH1, RGB(15, 23, 42));
+        }
+    } else {
+        roundBox(816, 280, 352, 56, 18, C_PANEL2, C_PANEL2, 0);
+    }
     if (matchOver) {
-        if (matchTimeout) { text(832, 296, tr(S_GUI_TIMEOUT), fSmall, C_MUTED); }
-        textC(992, 294, tr(matchResult == RES_X_WIN ? S_STORY_RESULT_WIN : (matchResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE)),
-              fBold, matchResult == RES_X_WIN ? C_WIN : (matchResult == RES_DRAW ? C_DRAW : C_LOSE));
     } else if (myTurn) {
         textC(992, 294, tr(S_GUI_YOUR_TURN), fBold, charColor(CH_YOU));
     } else {
@@ -973,6 +988,7 @@ static void drawMatch(void) {
             textC(992, 624, tr(S_GUI_CLICK_CONTINUE), fSmall, C_MUTED);
         }
     } else {
+        textC(992, 626, tr(S_GUI_HINT_MATCH), fSmall, C_MUTED);
         int bw = ch->allowUndo ? 168 : 352;
         if (ch->allowUndo) button(816, 566, 168, 50, tr(S_GUI_UNDO), BTN_UNDO, RGB(96, 165, 250), 0, !aiBusy && bd.moves > 0);
         button(ch->allowUndo ? 1000 : 816, 566, bw, 50, tr(S_GUI_GIVE_UP), BTN_GIVEUP, C_LOSE, 0, 1);
@@ -980,22 +996,10 @@ static void drawMatch(void) {
 
     if (toast[0] && GetTickCount() - toastTick < 1800) {
         int w = textW(toast, fBody) + 48;
-        roundBox(408 - w / 2, 640, w, 44, 44, RGB(30, 41, 59), RGB(250, 204, 21), 2);
-        textC(408, 650, toast, fBody, C_TEXT);
+        roundBox(408 - w / 2, 650, w, 44, 44, RGB(30, 41, 59), RGB(250, 204, 21), 2);
+        textC(408, 660, toast, fBody, C_TEXT);
     }
 
-    /* ket qua tran: bang tren dau man hinh (khong che ban co de con thay duong thang) */
-    if (matchOver) {
-        COLORREF rc = matchResult == RES_X_WIN ? C_WIN : (matchResult == RES_DRAW ? C_DRAW : C_LOSE);
-        const char *res = tr(matchResult == RES_X_WIN ? S_STORY_RESULT_WIN : (matchResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE));
-        char line2[160];
-        snprintf(line2, sizeof line2, "%s%s", matchTimeout ? tr(S_GUI_TIMEOUT) : "", matchTimeout ? "  " : "");
-        int w = textW(res, fH1) + textW(line2, fBold) + 48;
-        int pulse = ((GetTickCount() - overTick) / 300) % 2 == 0;
-        roundBox(796 - w, 12, w, 48, 48, pulse ? rc : mix(rc, C_PANEL, 0.25), rc, 0);
-        text(796 - w + 24, 22, line2, fBold, RGB(15, 23, 42));
-        text(796 - w + 24 + textW(line2, fBold), 17, res, fH1, RGB(15, 23, 42));
-    }
     dimAmt = 0;
     if (confirmQuit) {
         roundBox(370, 250, 460, 210, 26, RGB(15, 23, 42), C_LOSE, 2);
@@ -1004,7 +1008,6 @@ static void drawMatch(void) {
         button(392, 380, 200, 52, tr(S_GUI_KEEP_PLAYING), BTN_QUIT_NO, RGB(96, 165, 250), 1, 1);
         button(608, 380, 200, 52, tr(S_GUI_CONFIRM_YES), BTN_QUIT_YES, C_LOSE, 0, 1);
     }
-    hint(tr(S_GUI_HINT_MATCH));
 }
 
 static void tickMatch(void) {
@@ -1156,10 +1159,11 @@ static void makeFonts(void) {
     fBig = font("Segoe UI", 52, FW_HEAVY, 0);
     fHand = font("Segoe UI", 20, FW_SEMIBOLD, 1);     /* "chu viet tay" tren giay vo (Segoe Print thieu dau tieng Viet) */
     fNum = font("Consolas", 17, FW_BOLD, 0);
+    fVS = font("Segoe UI", 84, FW_HEAVY, 1);
 }
 
 static void freeFonts(void) {
-    HFONT all[] = { fTitle, fH1, fH2, fBody, fBodyI, fSmall, fBold, fBig, fHand, fNum };
+    HFONT all[] = { fTitle, fH1, fH2, fBody, fBodyI, fSmall, fBold, fBig, fHand, fNum, fVS };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) DeleteObject(all[i]);
 }
 
@@ -1283,6 +1287,7 @@ void guiStoryRun(void) {
     if (IsWindow(hwnd)) DestroyWindow(hwnd);
     hwnd = NULL;
     freeFonts();
+    avatarFreeCache();
     /* bo cac thong diep con sot (vd WM_AIDONE) */
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {}
 }

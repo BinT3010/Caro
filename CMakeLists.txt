@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.10)
 project(Caro C)
 
 set(CMAKE_C_STANDARD 99)
-add_executable(caro main.c control.c model.c storage.c sound.c view.c ai.c utf8.c lang.c story.c portrait.c board.c gui_story.c)
+add_executable(caro main.c control.c model.c storage.c sound.c view.c ai.c utf8.c lang.c story.c avatar.c board.c gui_story.c)
 target_link_libraries(caro winmm gdi32 user32)   # am thanh (PlaySound)
 
 if(MSVC)

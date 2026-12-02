@@ -4,7 +4,7 @@
  * Thang chuong i thi mo khoa chuong i+1. Tien trinh luu vao STORY_FILE.
  * File nay chi chua DU LIEU (nhan vat, chuong, loi thoai) + tien trinh, khong ve
  * man hinh, khong dung Windows nen kiem thu doc lap duoc. Luong man hinh nam o
- * control.c, ve o view.c, chan dung o portrait.c.
+ * gui_story.c, chan dung o avatar.c.
  *
  * Them / sua noi dung: sua bang CHARACTERS / CHAPTERS trong story.c (moi cau co ban
  * Tieng Viet + English; test_logic kiem tra du ban dich va cau vua khung thoai).
@@ -21,7 +21,7 @@
 
 typedef struct { const char *vi, *en; } StoryText;   /* 1 cau, 2 ngon ngu */
 
-/* Nhan vat (thu tu trung voi bang chan dung trong portrait.c) */
+/* Nhan vat (moi nhan vat co 1 dang ve trong bang LOOKS cua avatar.c) */
 enum {
     CH_YOU, CH_TUAN, CH_HAI, CH_LAN, CH_KHOA, CH_DUCANH, CH_ONGTU, CH_MAI, CH_PHONG,
     CH_LONG, CH_QUANG, CH_THAO, CH_BAO, CH_KHOI, CH_KENJI, CH_IVAN, CH_CARLOS, CH_ELENA,

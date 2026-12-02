@@ -85,7 +85,7 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 ### Cot truyen (cua so do hoa, choi voi may, offline)
 Menu chinh -> **Cot truyen** mo **1 cua so do hoa rieng** (Win32 + GDI, co san trong Windows, khong can cai them gi);
 trong luc do cua so console duoc an, dong cua so cot truyen thi console hien lai o menu chinh.
-"Duong den ngoi vuong caro" gom **20 chuong** chia 4 phan, moi chuong la 1 tran voi 1 doi thu co ten, tinh cach va chan dung rieng.
+"Duong den ngoi vuong caro" gom **20 chuong** chia 4 phan, moi chuong la 1 tran voi 1 doi thu co ten, tinh cach va chan dung rieng (ve minh hoa nua nguoi tren).
 Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti le man hinh (100%, 125%, 150%...).
 - **Man chon chuong**: danh sach 20 chuong (dau tich = da thang, o khoa = chua mo), ben phai la chan dung doi thu,
   kieu ban co, do kho, thoi gian, co duoc di lai khong, 1 cau trich loi thoai va thanh tien trinh.
@@ -106,9 +106,11 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
   U / nut "Di lai" (chi Phan 1), Esc / nut "Bo tran" (hoi lai; Y = bo, Enter/Esc = danh tiep; bo tran khong tinh ket qua).
 - Thang thi mo khoa chuong sau; thua hoac hoa thi "Dau lai". Tran cot truyen duoc ghi vao Lich su dau.
 - Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N).
-- Noi dung (nhan vat, chuong, loi thoai VI/EN, kieu ban cua tung phan) nam trong `story.c`. Chan dung la pixel art 20x24
-  trong `portrait.c` - file nay **tao tu dong** tu `tools/chars.py`: sua hinh trong `chars.py` roi chay
-  `python tools/chars.py portrait.c` (can Pillow; tao kem `preview.png` de xem truoc).
+- Noi dung (nhan vat, chuong, loi thoai VI/EN, kieu ban cua tung phan) nam trong `story.c`. Chan dung 18 nhan vat duoc
+  **ve bang code** trong `avatar.c` (duong cong, elip...; bang `LOOKS`: mau da, toc, mat, kieu toc, mat, mieng, ao,
+  phu kien), ve o do phan giai gap 3 roi thu nho cho min. Xem truoc ca bo ma khong can mo game:
+  `gcc -std=c99 -O2 -I. tools/avatar_sheet.c avatar.c story.c lang.c model.c utf8.c storage.c ai.c sound.c -o avatar_sheet.exe -lgdi32 -lwinmm`
+  roi `avatar_sheet.exe avatars.bmp`.
 
 ## Doi chieu voi yeu cau de bai
 | Muc | Noi dung | Nam o dau |
@@ -127,7 +129,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 | Them | Gioi han thoi gian 5/10/15 phut moi ben (kieu co vua), het gio la thua | `model.c` (turnClock...), `control.c` (timeMenu, readKey), `view.c` (drawTime) |
 | Them | Toan bo giao dien bang **tieng Viet co dau**; ten nguoi choi go duoc tieng Viet (toi da 20 ky tu), luu dung vao file luu / lich su / cai dat (UTF-8) | `view.c` (printText), `utf8.c`, `control.c` (readText), `storage.c` (sanitizeName) |
 | Them | Chon ngon ngu **Tieng Viet / English** trong Cai dat (Enter hoac A/D), doi ngay, luu vao `caro_settings.cfg` (`lang=vi` / `lang=en`). Ten mac dinh ("Người chơi 1" <-> "Player 1") doi theo ngon ngu | `lang.c` (tr), `storage.c` (settingsSetLanguage), `control.c` (toggleLanguage) |
-| Them | Che do **Cot truyen** trong **cua so do hoa** (chuot + ban phim): 20 chuong dau voi may, mo khoa tung chuong, loi thoai kieu visual novel voi chan dung pixel art, moi phan 1 kieu ban (giay vo 30x20, ban go, ban thi dau, ban chung ket), dong ho, luu tien trinh | `gui_story.c` (cua so), `board.c` (ban co bat ky), `ai.c` (aiChooseMoveGrid), `story.c` (noi dung), `portrait.c` (chan dung) |
+| Them | Che do **Cot truyen** trong **cua so do hoa** (chuot + ban phim): 20 chuong dau voi may, mo khoa tung chuong, loi thoai kieu visual novel voi chan dung pixel art, moi phan 1 kieu ban (giay vo 30x20, ban go, ban thi dau, ban chung ket), dong ho, luu tien trinh | `gui_story.c` (cua so), `board.c` (ban co bat ky), `ai.c` (aiChooseMoveGrid), `story.c` (noi dung), `avatar.c` (chan dung) |
 
 ## Cau truc ma nguon
 - `model.c/h`: du lieu ban co + luat choi (khong dung Windows nen test duoc).
@@ -140,7 +142,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
   Cham diem moi o trong theo cac "cua so" 5 o (tan cong + phong thu), muc Kho them chuoi nuoc 4 (VCF) va tim kiem 4 nuoc (alpha-beta).
 - `control.c/h`, `main.c`: luong game, doc phim, menu.
 - `story.c/h`: nhan vat, 20 chuong, loi thoai, ngat dong, tien trinh cot truyen (khong dung Windows nen test duoc).
-- `portrait.c/h`: chan dung pixel art cua 18 nhan vat (tao tu `tools/chars.py`).
+- `avatar.c/h`: ve chan dung 18 nhan vat (Win32 GDI, khu rang cua, luu dem theo kich thuoc).
 - `board.c/h`: ban co kich thuoc bat ky (toi da 30x30) cho cot truyen: danh, tim duong thang, hoa, di lai (khong dung Windows nen test duoc).
 - `gui_story.c/h`: cua so do hoa cua che do cot truyen (Win32 + GDI): man chon chuong, loi thoai, thi dau.
 - `lang.c/h`: **toan bo chu hien thi** cua 2 ngon ngu (Tieng Viet, English). Code goi `tr(S_...)` thay vi viet chu thang.
@@ -149,7 +151,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - `utf8.c/h`: xu ly chuoi UTF-8 (dem ky tu, cat/can le theo ky tu, Backspace, so sanh khong phan biet hoa/thuong ca chu co dau).
 - `tests/test_logic.c`: kiem thu phan logic (khong bat buoc de nop bai). Chay trong VS Code:
   `Terminal > Run Task... > test logic`, hoac trong cmd:
-  `gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c portrait.c board.c -o test_logic.exe -lwinmm && test_logic.exe`
+  `gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c avatar.c board.c -o test_logic.exe -lwinmm -lgdi32 && test_logic.exe`
 - `tests/ui_test.c`: kiem thu **giao dien** tu dong - tu mo cua so game, bam phim nhu nguoi choi va doc lai
   man hinh de kiem tra 98 diem (menu, danh co, thang, luu/tai, dau may, di lai, dong ho, het gio, chu co dau, doi ngon ngu, mo / dong cua so cot truyen...).
   Chay trong thu muc rieng (huong dan o dau file); ket qua ghi vao `uitest.log`.

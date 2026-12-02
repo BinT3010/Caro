@@ -19,6 +19,5 @@ caro_story.txt
 uitest/
 *.log
 
-# Anh xem truoc chan dung (tools/chars.py)
-preview.png
-preview_dim.png
+# Anh xem truoc chan dung (tools/avatar_sheet.c)
+avatars*.bmp
