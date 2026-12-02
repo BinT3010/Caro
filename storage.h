@@ -51,6 +51,8 @@ extern HistoryEntry history[MAX_HISTORY];
 extern int historyCount;
 
 int  historyAppend(int result);     /* ghi van vua ket thuc (dung session + totalMoves + dong ho) */
+/* Ghi 1 van bat ky (cot truyen: ban co rieng, khong dung session). */
+int  historyAppendEntry(int result, const char *nameX, const char *nameO, int moves, int seconds);
 int  historyLoad(void);             /* doc file vao history[]; tra ve so van */
 int  historyClear(void);
 

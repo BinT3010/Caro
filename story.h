@@ -46,7 +46,14 @@ typedef struct {
     StoryLine lose[STORY_LOSE_LINES];
 } Chapter;
 
-extern int storyChapter;            /* chuong dang dau (1..20), 0 = khong o che do cot truyen */
+/* Moi phan 1 kieu ban co (doi theo boi canh truyen) */
+enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT, BOARD_STYLE_WORLD };
+typedef struct {
+    int rows, cols;                 /* so hang x so cot */
+    int style;                      /* BOARD_STYLE_... */
+    StoryText name;
+} StoryBoard;
+const StoryBoard *storyBoard(int part);   /* part ngoai 0..3 -> ban cua phan 1 */
 
 const Chapter *storyGet(int idx);   /* idx 0..19; ngoai pham vi -> NULL */
 const char *storyText(StoryText t); /* cau theo ngon ngu dang chon ("" neu NULL) */

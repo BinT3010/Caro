@@ -1,7 +1,6 @@
 #pragma once
 #include "model.h"
 #include "storage.h"
-#include "story.h"
 /* ===================== VIEW: moi thu lien quan den man hinh =====================
  * Day la noi nhom chinh sua giao dien. Control chi goi cac ham duoi day va
  * KHONG in gi truc tiep, nen doi mau/bo cuc o day khong anh huong logic.
@@ -71,27 +70,3 @@ void clearRegion(int x, int y, int w, int h);
 void drawSaveList(int x, int y, FileName *names, int n);
 void clearSaveList(int x, int y);
 void drawHelpLine(int y, const char *text);
-/* ---- cot truyen ---- */
-/* Man hinh chon chuong: danh sach ben trai, chan dung doi thu + thong tin ben phai */
-#define STORY_LIST_X 2
-#define STORY_LIST_Y 3                       /* dong tieu de "Phan 1" */
-#define STORY_LIST_W 44
-#define STORY_MARK_W 9                       /* cho nhan " [locked]" cuoi dong (test_logic kiem tra) */
-#define STORY_PANEL_X 48
-#define STORY_PANEL_Y 3
-/* Man hinh loi thoai */
-#define STORY_CARD_Y 4                       /* dong tren cua 2 chan dung */
-#define STORY_CARD_LX 7                      /* chan dung nguoi choi */
-#define STORY_CARD_RX (SCREEN_W - 7 - 20)    /* chan dung doi thu (20 = PORTRAIT_W) */
-#define STORY_DLG_BOX_X 3                    /* khung thoai */
-#define STORY_DLG_BOX_Y 20
-#define STORY_DLG_BOX_W 84
-#define PORTRAIT_CARD_BG 8                   /* mau nen the chan dung */
-enum { PORTRAIT_NORMAL = 0, PORTRAIT_DIM = 1, PORTRAIT_SHADOW = 2 };
-void drawPortrait(int x, int y, int who, int mode);
-void drawChapterSelect(int sel);
-void drawStoryFrame(int chapterIdx, const char *result, int resultColor, const char *sub);
-void drawStoryCast(int rightChar, int speaker);
-void drawStoryLine(int who, const char *text, int shown, int lineNo, int total);
-void drawStoryHelp(const char *text);
-void drawStoryNotice(const char *text, int color);   /* dong thong bao man chon chuong ("" = xoa) */

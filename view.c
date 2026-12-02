@@ -9,8 +9,6 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
-#include "story.h"
-#include "portrait.h"
 
 /* Mau: 0 den, 1 xanh duong, 2 xanh la, 3 xanh ngoc, 4 do, 5 tim, 6 vang, 7 trang,
  *      8 xam, 9..15 la ban sang cua 1..7 */
@@ -291,23 +289,15 @@ void drawHud(void) {
     snprintf(buf, sizeof buf, tr(S_HUD_DRAWS), session.draws, session.games);
     printPad(x, TOP + 12, buf, HUD_W);
     setColor(8, 0);
-    if (storyChapter > 0) {
-        snprintf(buf, sizeof buf, tr(S_HUD_STORY_MODE), storyChapter);
-        printPad(x, TOP + 13, buf, HUD_W);
-    } else {
-        printPad(x, TOP + 13, aiModeText(aiLevel), HUD_W);
-    }
+    printPad(x, TOP + 13, aiModeText(aiLevel), HUD_W);
     drawTime();
 
     setColor(8, 0);
     printPad(x, HELP_Y, tr(S_HUD_KEYS_MOVE), HUD_W);
     printPad(x, HELP_Y + 1, tr(S_HUD_KEYS_ENTER), HUD_W);
-    printPad(x, HELP_Y + 2, tr(storyChapter > 0 ? S_HUD_KEYS_STORY : S_HUD_KEYS_SAVE), HUD_W);
+    printPad(x, HELP_Y + 2, tr(S_HUD_KEYS_SAVE), HUD_W);
     printPad(x, HELP_Y + 3, tr(S_HUD_KEYS_ESC), HUD_W);
-    const Chapter *ch = storyGet(storyChapter - 1);
-    if (ch && !ch->allowUndo) {
-        printPad(x, HELP_Y + 4, tr(S_HUD_NO_UNDO), HUD_W);
-    } else if (aiLevel != AI_NONE) {                   /* di lai chi co khi choi voi may */
+    if (aiLevel != AI_NONE) {                   /* di lai chi co khi choi voi may */
         snprintf(buf, sizeof buf, tr(S_HUD_UNDO), undoCount);
         printPad(x, HELP_Y + 4, buf, HUD_W);
     } else {
@@ -354,8 +344,7 @@ void printChessChar(int t) {
 
 static void drawBanner(int res, int color) {
     char buf[200], out[256];
-    /* cot truyen: may mang ten doi thu cua chuong */
-    const char *aiLabel = storyChapter > 0 ? session.name[playerIndex(AI_MARK)] : aiName(aiLevel);
+    const char *aiLabel = aiName(aiLevel);
     if (aiLevel != AI_NONE && res != RES_DRAW) {       /* dau voi may */
         int aiWon = res == (AI_MARK == 1 ? RES_X_WIN : RES_O_WIN);
         if (aiWon)
@@ -597,279 +586,4 @@ void drawSaveList(int x, int y, FileName *names, int n) {
 
 void clearSaveList(int x, int y) {
     clearRegion(x, y, SAVE_LIST_W, SAVE_LIST_ROWS + 2);
-}
-
-/* ================= cot truyen ================= */
-/* Bo cuc man hinh loi thoai (90 x 30):
- *   dong 1      : ten phan (trai) + "Chuong N: ten" (phai), dong 2: gach ngang
- *   dong 4..15  : 2 chan dung (nguoi choi ben trai, doi thu ben phai), giua la chu VS
- *                 hoac khung ket qua tran; dong 16: bang ten
- *   dong 19..23 : khung thoai (ten nguoi noi tren vien, 3 dong chu, so cau o vien duoi)
- *   dong 28     : huong dan phim */
-
-static const char *levelName(int level) {
-    return tr(level == AI_HARD ? S_LEVEL_HARD : (level == AI_MEDIUM ? S_LEVEL_MEDIUM : S_LEVEL_EASY));
-}
-
-/* Ve anh pixel: moi o console = 2 diem anh (tren/duoi) bang ky tu nua o tren (U+2580).
- * mode: PORTRAIT_NORMAL / PORTRAIT_DIM (kieu tranh chi) / PORTRAIT_SHADOW (bong den).
- * Diem trong suot lay mau nen bg. Ghi ca khoi 1 lan (WriteConsoleOutputW) nen rat nhanh. */
-static void drawPixels(int x, int y, const char *const *px, int w, int pxH, int mode, int bg) {
-    CHAR_INFO buf[PORTRAIT_W * PORTRAIT_H];
-    int rows = pxH / 2;
-    if (!px || w > PORTRAIT_W || rows > PORTRAIT_H) return;
-    for (int r = 0; r < rows; r++)
-        for (int c = 0; c < w; c++) {
-            int col[2];
-            for (int k = 0; k < 2; k++) {
-                int v = portraitColor(px[2 * r + k][c]);
-                if (v < 0) v = bg;
-                else if (mode == PORTRAIT_DIM) v = portraitDimColor(v);
-                else if (mode == PORTRAIT_SHADOW) v = 0;
-                col[k] = v;
-            }
-            CHAR_INFO *ci = &buf[r * w + c];
-            if (col[0] == col[1]) {                 /* 2 diem cung mau: o trong to nen */
-                ci->Char.UnicodeChar = L' ';
-                ci->Attributes = (WORD)(col[0] << 4);
-            } else {
-                ci->Char.UnicodeChar = 0x2580;      /* nua tren = mau chu, nua duoi = mau nen */
-                ci->Attributes = (WORD)(col[0] | col[1] << 4);
-            }
-        }
-    COORD size = { (SHORT)w, (SHORT)rows }, from = { 0, 0 };
-    SMALL_RECT rect = { (SHORT)x, (SHORT)y, (SHORT)(x + w - 1), (SHORT)(y + rows - 1) };
-    WriteConsoleOutputW(GetStdHandle(STD_OUTPUT_HANDLE), buf, size, from, &rect);
-}
-
-void drawPortrait(int x, int y, int who, int mode) {
-    drawPixels(x, y, portraitPixels(who), PORTRAIT_W, PORTRAIT_PX_H, mode, PORTRAIT_CARD_BG);
-}
-
-/* Bang ten duoi chan dung (rong PORTRAIT_W o). Dang noi: chu den tren nen mau nhan vat. */
-static void drawNamePlate(int x, int y, const char *name, int color, int active) {
-    char buf[200];
-    int w = utf8Width(name);
-    if (w > PORTRAIT_W - 2) w = PORTRAIT_W - 2;
-    int left = (PORTRAIT_W - w) / 2;
-    snprintf(buf, sizeof buf, "%*s%s", left, "", name);
-    setColor(active ? 0 : 7, active ? color : 8);
-    printPad(x, y, buf, PORTRAIT_W);
-    setColor(7, 0);
-}
-
-/* Duong ke ngang bang ky tu ve khung (U+2500) */
-static void hline(int x, int y, int w) {
-    char buf[4 * SCREEN_W + 1];
-    size_t n = 0;
-    for (int i = 0; i < w && n + 3 < sizeof buf; i++) { memcpy(buf + n, "\xE2\x94\x80", 3); n += 3; }
-    buf[n] = '\0';
-    printAt(x, y, buf);
-}
-
-static void boxBorder(int x, int y, int w, int h, int color) {
-    setColor(color, 0);
-    printAt(x, y, "\xE2\x94\x8C");                  /* ┌ */
-    hline(x + 1, y, w - 2);
-    printAt(x + w - 1, y, "\xE2\x94\x90");          /* ┐ */
-    for (int r = 1; r < h - 1; r++) {
-        printAt(x, y + r, "\xE2\x94\x82");          /* │ */
-        printAt(x + w - 1, y + r, "\xE2\x94\x82");
-    }
-    printAt(x, y + h - 1, "\xE2\x94\x94");          /* └ */
-    hline(x + 1, y + h - 1, w - 2);
-    printAt(x + w - 1, y + h - 1, "\xE2\x94\x98");  /* ┘ */
-}
-
-/* Khung + nen man hinh loi thoai. result == NULL: giua 2 chan dung la chu VS + thong tin tran;
- * nguoc lai: khung ket qua tran (mau resultColor) va dong phu `sub` ben duoi (co the NULL). */
-void drawStoryFrame(int chapterIdx, const char *result, int resultColor, const char *sub) {
-    char buf[200];
-    const Chapter *ch = storyGet(chapterIdx);
-    if (!ch) return;
-    clearScreen();
-    showCursor(0);
-    setColor(8, 0);
-    printPad(STORY_DLG_BOX_X, 1, storyPartName(ch->part), 40);
-    snprintf(buf, sizeof buf, tr(S_STORY_CHAPTER), chapterIdx + 1, storyText(ch->title));
-    setColor(COLOR_TITLE, 0);
-    int w = utf8Width(buf);
-    printPad(STORY_DLG_BOX_X + STORY_DLG_BOX_W - w, 1, buf, w);
-    setColor(8, 0);
-    hline(STORY_DLG_BOX_X, 2, STORY_DLG_BOX_W);
-
-    int cx = (SCREEN_W - VS_W) / 2;
-    if (!result) {
-        drawPixels(cx, STORY_CARD_Y + 3, vsPixels(), VS_W, VS_PX_H, PORTRAIT_NORMAL, 0);
-        snprintf(buf, sizeof buf, tr(S_STORY_MATCH_INFO), levelName(ch->aiLevel), ch->timeLimit / 60);
-        setColor(8, 0);
-        w = utf8Width(buf);
-        printPad((SCREEN_W - w) / 2, STORY_CARD_Y + 8, buf, w);
-    } else {
-        int bw = 26, bx = (SCREEN_W - bw) / 2, by = STORY_CARD_Y + 3;
-        boxBorder(bx, by, bw, 5, resultColor);
-        w = utf8Width(result);
-        setColor(resultColor, 0);
-        printPad(bx + (bw - w) / 2, by + 2, result, w);
-        if (sub && sub[0]) {
-            w = utf8Width(sub);
-            setColor(7, 0);
-            printPad((SCREEN_W - w) / 2, by + 6, sub, w);
-        }
-    }
-    boxBorder(STORY_DLG_BOX_X, STORY_DLG_BOX_Y, STORY_DLG_BOX_W, STORY_TEXT_ROWS + 2, 8);
-    setColor(7, 0);
-}
-
-/* 2 chan dung + bang ten. speaker: nhan vat dang noi (CH_NARRATOR: khong ai -> ca 2 sang). */
-void drawStoryCast(int rightChar, int speaker) {
-    int leftOn = speaker == CH_YOU || speaker == CH_NARRATOR;
-    int rightOn = speaker != CH_YOU;
-    drawPortrait(STORY_CARD_LX, STORY_CARD_Y, CH_YOU, leftOn ? PORTRAIT_NORMAL : PORTRAIT_DIM);
-    drawPortrait(STORY_CARD_RX, STORY_CARD_Y, rightChar, rightOn ? PORTRAIT_NORMAL : PORTRAIT_DIM);
-    int y = STORY_CARD_Y + PORTRAIT_H + 1;          /* chua 1 dong: bang ten khong dinh vao ao */
-    drawNamePlate(STORY_CARD_LX, y, storyCharName(CH_YOU), storyCharColor(CH_YOU), speaker == CH_YOU);
-    drawNamePlate(STORY_CARD_RX, y, storyCharName(rightChar), storyCharColor(rightChar),
-                  speaker == rightChar);
-}
-
-/* Cau thoai trong khung: ten nguoi noi tren vien, `shown` ky tu dau cua cau (hieu ung go chu),
- * "so cau / tong" o vien duoi, mui ten khi da hien het cau. */
-void drawStoryLine(int who, const char *text, int shown, int lineNo, int total) {
-    char buf[4 * SCREEN_W + 1];
-    int x = STORY_DLG_BOX_X, y = STORY_DLG_BOX_Y, w = STORY_DLG_BOX_W;
-    /* vien tren: xoa ten cu roi ghi ten moi */
-    setColor(8, 0);
-    hline(x + 1, y, w - 2);
-    const char *name = storyCharName(who);
-    if (name[0]) {
-        printAt(x + 2, y, "\xE2\x94\xA4 ");                /* ┤ */
-        setColor(storyCharColor(who), 0);
-        printText(name);
-        setColor(8, 0);
-        printText(" \xE2\x94\x9C");                         /* ├ */
-    }
-    /* chu */
-    int start[STORY_TEXT_ROWS], len[STORY_TEXT_ROWS];
-    int rows = storyWrap(text, STORY_TEXT_W, STORY_TEXT_ROWS, start, len);
-    if (rows > STORY_TEXT_ROWS) rows = STORY_TEXT_ROWS;
-    int left = shown;
-    setColor(who == CH_NARRATOR ? 7 : 15, 0);
-    for (int r = 0; r < STORY_TEXT_ROWS; r++) {
-        char row[4 * SCREEN_W + 1];
-        row[0] = '\0';
-        if (r < rows && left > 0) {
-            int n = len[r] < (int)sizeof row - 1 ? len[r] : (int)sizeof row - 1;
-            memcpy(row, text + start[r], (size_t)n);
-            row[n] = '\0';
-            int cw = utf8Width(row);
-            if (cw > left) { utf8Fit(buf, sizeof buf, row, left, 0); snprintf(row, sizeof row, "%s", buf); cw = left; }
-            left -= cw;
-        }
-        printPad(x + 2, y + 1 + r, row, STORY_TEXT_W);
-    }
-    /* vien duoi: so cau + mui ten "tiep" */
-    int done = shown >= utf8Width(text);
-    setColor(8, 0);
-    hline(x + 1, y + STORY_TEXT_ROWS + 1, w - 2);
-    snprintf(buf, sizeof buf, " %d/%d ", lineNo, total);
-    printAt(x + 3, y + STORY_TEXT_ROWS + 1, buf);
-    if (done) {
-        setColor(COLOR_TITLE, 0);
-        printAt(x + w - 5, y + STORY_TEXT_ROWS + 1, " \xE2\x96\xBC ");   /* ▼ */
-    }
-    setColor(7, 0);
-}
-
-void drawStoryHelp(const char *text) {
-    drawHelpLine(SCREEN_H - 2, text);
-}
-
-void drawStoryNotice(const char *text, int color) {
-    int w = utf8Width(text);
-    setColor(color, 0);
-    printPad(0, SCREEN_H - 3, "", SCREEN_W - 1);
-    printPad((SCREEN_W - w) / 2, SCREEN_H - 3, text, w);
-    setColor(7, 0);
-}
-
-/* Man hinh chon chuong: danh sach 20 chuong (trai) + chan dung doi thu va thong tin (phai). */
-void drawChapterSelect(int sel) {
-    char buf[300];
-    setColor(COLOR_TITLE, 0);
-    int tw = utf8Width(tr(S_STORY_TITLE));
-    printPad((SCREEN_W - tw) / 2, 1, tr(S_STORY_TITLE), tw);
-    setColor(8, 0);
-    hline(STORY_LIST_X, 2, SCREEN_W - 2 * STORY_LIST_X);
-
-    for (int i = 0; i < STORY_CHAPTERS; i++) {
-        const Chapter *ch = storyGet(i);
-        int y = STORY_LIST_Y + i + i / 5 + 1;           /* moi phan 1 dong tieu de */
-        if (i % 5 == 0) {
-            const char *part = storyPartName(ch->part);
-            int pw = utf8Width(part);
-            setColor(11, 0);
-            printAt(STORY_LIST_X, y - 1, part);
-            setColor(8, 0);
-            printAt(STORY_LIST_X + pw, y - 1, " ");
-            hline(STORY_LIST_X + pw + 1, y - 1, STORY_LIST_W - pw - 1);
-        }
-        char title[200];
-        snprintf(title, sizeof title, " %2d. %s", i + 1, storyText(ch->title));
-        utf8Fit(buf, sizeof buf, title, STORY_LIST_W - STORY_MARK_W, 1);
-        const char *mark = "";
-        if (i < storyCleared()) mark = tr(S_STORY_MARK_CLEARED);
-        else if (!storyUnlocked(i)) mark = tr(S_STORY_MARK_LOCKED);
-        if (mark[0]) {                                  /* nhan can phai: dau ']' thang cot */
-            char tag[64], pad[64];
-            snprintf(tag, sizeof tag, "[%s]", mark);
-            int tw2 = utf8Width(tag);
-            snprintf(pad, sizeof pad, "%*s%s", STORY_MARK_W - tw2, "", tag);
-            size_t n = strlen(buf);
-            snprintf(buf + n, sizeof buf - n, "%s", pad);
-        }
-        int fg = i < storyCleared() ? 10 : (storyUnlocked(i) ? 15 : 8);
-        setColor(i == sel ? 0 : fg, i == sel ? COLOR_HILITE_BG : 0);
-        printPad(STORY_LIST_X, y, buf, STORY_LIST_W);
-    }
-
-    /* ---- khung ben phai: chuong dang chon ---- */
-    const Chapter *ch = storyGet(sel);
-    int open = storyUnlocked(sel);
-    int px = STORY_PANEL_X, pw = SCREEN_W - STORY_PANEL_X - 2;
-    snprintf(buf, sizeof buf, tr(S_STORY_CHAPTER_NO), sel + 1);
-    setColor(COLOR_TITLE, 0);
-    printPad(px, STORY_PANEL_Y, "", pw);
-    printPad(px + (pw - utf8Width(buf)) / 2, STORY_PANEL_Y, buf, utf8Width(buf));
-    int cardX = px + (pw - PORTRAIT_W) / 2;
-    drawPortrait(cardX, STORY_PANEL_Y + 1, ch->opponent, open ? PORTRAIT_NORMAL : PORTRAIT_SHADOW);
-    drawNamePlate(cardX, STORY_PANEL_Y + 2 + PORTRAIT_H, open ? storyCharName(ch->opponent) : "???",
-                  storyCharColor(ch->opponent), open);
-
-    int iy = STORY_PANEL_Y + PORTRAIT_H + 4;
-    for (int r = 0; r < 4; r++) printPad(px, iy + r, "", pw);
-    if (!open) {
-        setColor(8, 0);
-        printPad(px + 1, iy, tr(S_STORY_LOCKED_HINT), pw - 1);
-    } else {
-        setColor(7, 0);
-        snprintf(buf, sizeof buf, tr(S_STORY_LEVEL), levelName(ch->aiLevel));
-        printPad(px + 1, iy, buf, pw - 1);
-        snprintf(buf, sizeof buf, tr(S_STORY_TIME), ch->timeLimit / 60);
-        printPad(px + 1, iy + 1, buf, pw - 1);
-        printPad(px + 1, iy + 2, tr(ch->allowUndo ? S_STORY_UNDO_YES : S_STORY_UNDO_NO), pw - 1);
-    }
-
-    /* tien trinh: 20 o, moi o 1 chuong */
-    int by = iy + 4;
-    snprintf(buf, sizeof buf, tr(S_STORY_PROGRESS), storyCleared(), STORY_CHAPTERS);
-    setColor(7, 0);
-    printPad(px + 1, by, buf, pw - 1);
-    goToXY(px + 1, by + 1);
-    for (int i = 0; i < STORY_CHAPTERS; i++) {
-        setColor(i < storyCleared() ? 10 : 8, 0);
-        printText(i < storyCleared() ? "\xE2\x96\x88" : "\xE2\x96\x91");   /* █ / ░ */
-    }
-    drawHelpLine(SCREEN_H - 2, tr(S_HELP_STORY_SELECT));
-    setColor(7, 0);
 }

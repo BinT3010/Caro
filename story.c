@@ -13,7 +13,6 @@
 
 /* File nay luu UTF-8. */
 
-int storyChapter = 0;
 static int cleared = 0;             /* so chuong da qua */
 
 static const StoryText PARTS[STORY_PARTS] = {
@@ -22,6 +21,18 @@ static const StoryText PARTS[STORY_PARTS] = {
     { "Phần 3 - Quốc gia",    "Part 3 - National" },
     { "Phần 4 - Thế giới",    "Part 4 - World" },
 };
+
+/* Phan 1: hoc sinh danh tren giay vo o li 30 hang x 20 cot; cac phan sau la ban 15x15. */
+static const StoryBoard BOARDS[STORY_PARTS] = {
+    { 30, 20, BOARD_STYLE_PAPER,      { "Giấy vở ô li 30 × 20", "Notebook paper 30 × 20" } },
+    { 15, 15, BOARD_STYLE_WOOD,       { "Bàn gỗ câu lạc bộ 15 × 15", "Club wooden board 15 × 15" } },
+    { 15, 15, BOARD_STYLE_TOURNAMENT, { "Bàn thi đấu 15 × 15", "Tournament board 15 × 15" } },
+    { 15, 15, BOARD_STYLE_WORLD,      { "Bàn chung kết thế giới 15 × 15", "World final board 15 × 15" } },
+};
+
+const StoryBoard *storyBoard(int part) {
+    return &BOARDS[(part >= 0 && part < STORY_PARTS) ? part : 0];
+}
 
 /* ---------------- nhan vat ---------------- */
 static const struct { StoryText name; int color; } CHARACTERS[CH_COUNT] = {

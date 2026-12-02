@@ -4,8 +4,8 @@ cmake_minimum_required(VERSION 3.10)
 project(Caro C)
 
 set(CMAKE_C_STANDARD 99)
-add_executable(caro main.c control.c model.c storage.c sound.c view.c ai.c utf8.c lang.c story.c portrait.c)
-target_link_libraries(caro winmm)   # am thanh (PlaySound)
+add_executable(caro main.c control.c model.c storage.c sound.c view.c ai.c utf8.c lang.c story.c portrait.c board.c gui_story.c)
+target_link_libraries(caro winmm gdi32 user32)   # am thanh (PlaySound)
 
 if(MSVC)
   target_compile_options(caro PRIVATE /W3 /utf-8)   # file nguon UTF-8 (tieng Viet co dau)

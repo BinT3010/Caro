@@ -1,6 +1,6 @@
 /* Kiem thu phan logic (model + storage + sound), KHONG can man hinh console.
  * Bien dich va chay tu thu muc du an:
- *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c portrait.c -o test_logic.exe -lwinmm
+ *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c portrait.c board.c -o test_logic.exe -lwinmm
  *   test_logic.exe
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -15,6 +15,7 @@
 #include "utf8.h"
 #include "lang.h"
 #include "story.h"
+#include "board.h"
 #include "portrait.h"
 #include "view.h"   /* chi lay hang so man hinh (SCREEN_W, HUD_W) */
 #include <stdlib.h>
@@ -712,7 +713,7 @@ static void testStory(void) {
         const Chapter *ch = storyGet(i);
         int ok = ch != NULL
             && ch->part == i / 5                                              /* 4 phan x 5 chuong */
-            && storyWidthOk(ch->title, STORY_LIST_W - STORY_MARK_W - 5)       /* " 20. " + ten vua danh sach */
+            && storyWidthOk(ch->title, 30)                                     /* vua 1 dong danh sach chuong */
             && ch->opponent > CH_YOU && ch->opponent < CH_COUNT
             && (ch->aiLevel == AI_EASY || ch->aiLevel == AI_MEDIUM || ch->aiLevel == AI_HARD)
             && (ch->timeLimit == TIME_5_MIN || ch->timeLimit == TIME_10_MIN || ch->timeLimit == TIME_15_MIN)
@@ -720,14 +721,6 @@ static void testStory(void) {
             && storyGroupOk(ch->intro, STORY_INTRO_LINES)
             && storyGroupOk(ch->win, STORY_WIN_LINES)
             && storyGroupOk(ch->lose, STORY_LOSE_LINES);
-        /* dong tieu de man hinh loi thoai: ten phan (trai) + "Chuong N: ten" (phai) khong de len nhau */
-        for (int l = 0; ok && l < LANG_COUNT; l++) {
-            char b[200];
-            langSet(l);
-            snprintf(b, sizeof b, trIn(l, S_STORY_CHAPTER), i + 1, storyText(ch->title));
-            if (utf8Width(storyPartName(ch->part)) + 2 + utf8Width(b) > STORY_DLG_BOX_W) ok = 0;
-        }
-        langSet(LANG_VI);
         if (!ok) { dataOk = 0; printf("    chuong %d sai du lieu\n", i + 1); }
     }
     CHECK(dataOk);
@@ -736,7 +729,7 @@ static void testStory(void) {
     CHECK(mono);
     /* cac cau he thong chen vao doan thoai cung phai vua khung */
     int sysOk = 1;
-    static const StrId sys[] = { S_STORY_DRAW, S_STORY_FINAL, S_STORY_GENERIC_WIN, S_STORY_GENERIC_LOSE };
+    static const StrId sys[] = { S_STORY_DRAW, S_STORY_FINAL };
     for (size_t k = 0; k < sizeof sys / sizeof sys[0]; k++) {
         StoryLine l = { CH_NARRATOR, { trIn(LANG_VI, sys[k]), trIn(LANG_EN, sys[k]) } };
         if (!storyLineOk(&l)) sysOk = 0;
@@ -752,27 +745,42 @@ static void testStory(void) {
     CHECK(strcmp(storyPartName(9), "") == 0);
     StoryText none = { NULL, NULL };
     CHECK(strcmp(storyText(none), "") == 0);
+    /* chu tren cua so do hoa: nut / nhan / goi y khong qua dai (do rong co dinh) */
     int uiOk = 1;
-    const int panelW = SCREEN_W - STORY_PANEL_X - 3;                 /* chu trong khung ben phai */
+    static const StrId buttons[] = { S_GUI_PLAY, S_GUI_START_MATCH, S_GUI_BACK_LIST, S_GUI_NEXT_CHAPTER, S_GUI_REMATCH,
+                                     S_GUI_CONTINUE, S_GUI_KEEP_PLAYING, S_GUI_CONFIRM_YES, S_GUI_LOCKED };
+    static const StrId small[] = { S_GUI_UNDO, S_GUI_GIVE_UP, S_GUI_SKIP };
     for (int l = 0; l < LANG_COUNT; l++) {
         char b[200];
-        if (utf8Width(trIn(l, S_STORY_MARK_CLEARED)) + 3 > STORY_MARK_W
-            || utf8Width(trIn(l, S_STORY_MARK_LOCKED)) + 3 > STORY_MARK_W) uiOk = 0;
-        if (utf8Width(trIn(l, S_HUD_KEYS_STORY)) > HUD_W || utf8Width(trIn(l, S_HUD_NO_UNDO)) > HUD_W) uiOk = 0;
-        snprintf(b, sizeof b, trIn(l, S_HUD_STORY_MODE), STORY_CHAPTERS); if (utf8Width(b) > HUD_W) uiOk = 0;
-        snprintf(b, sizeof b, trIn(l, S_STORY_LEVEL), trIn(l, S_LEVEL_MEDIUM)); if (utf8Width(b) > panelW) uiOk = 0;
-        snprintf(b, sizeof b, trIn(l, S_STORY_TIME), 15);                if (utf8Width(b) > panelW) uiOk = 0;
-        snprintf(b, sizeof b, trIn(l, S_STORY_PROGRESS), 20, 20);        if (utf8Width(b) > panelW) uiOk = 0;
-        snprintf(b, sizeof b, trIn(l, S_STORY_MATCH_INFO), trIn(l, S_LEVEL_MEDIUM), 15);
-        if (utf8Width(b) > STORY_CARD_RX - STORY_CARD_LX - PORTRAIT_W - 2) uiOk = 0;   /* giua 2 chan dung */
-        if (utf8Width(trIn(l, S_STORY_UNDO_YES)) > panelW || utf8Width(trIn(l, S_STORY_LOCKED_HINT)) > panelW) uiOk = 0;
+        for (size_t k = 0; k < sizeof buttons / sizeof buttons[0]; k++)
+            if (utf8Width(trIn(l, buttons[k])) > 22) { uiOk = 0; printf("    nut qua dai: %d\n", (int)buttons[k]); }
+        for (size_t k = 0; k < sizeof small / sizeof small[0]; k++)
+            if (utf8Width(trIn(l, small[k])) > 15) { uiOk = 0; printf("    nut nho qua dai: %d\n", (int)small[k]); }
         for (int r = S_STORY_RESULT_WIN; r <= S_STORY_RESULT_DRAW; r++)
-            if (utf8Width(trIn(l, (StrId)r)) > 22) uiOk = 0;          /* khung ket qua rong 26 */
+            if (utf8Width(trIn(l, (StrId)r)) > 14) uiOk = 0;                 /* chu to trong khung ket qua */
+        if (utf8Width(trIn(l, S_GUI_HINT_SELECT)) > 90 || utf8Width(trIn(l, S_GUI_HINT_DIALOG)) > 90
+            || utf8Width(trIn(l, S_GUI_HINT_MATCH)) > 90) uiOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_STORY_MATCH_INFO), trIn(l, S_LEVEL_MEDIUM), 15);
+        if (utf8Width(b) > 32) uiOk = 0;                                      /* khung VS rong 260 */
         langSet(l);
-        for (int p = 0; p < STORY_PARTS; p++) if (utf8Width(storyPartName(p)) > STORY_LIST_W - 4) uiOk = 0;
+        for (int p = 0; p < STORY_PARTS; p++)
+            if (utf8Width(storyText(storyBoard(p)->name)) > 32 || utf8Width(storyPartName(p)) > 24) uiOk = 0;
     }
     langSet(LANG_VI);
     CHECK(uiOk);
+
+    /* ban co theo phan: phan 1 la giay vo 30 hang x 20 cot */
+    CHECK(storyBoard(0)->rows == 30 && storyBoard(0)->cols == 20 && storyBoard(0)->style == BOARD_STYLE_PAPER);
+    CHECK(storyBoard(1)->style == BOARD_STYLE_WOOD && storyBoard(2)->style == BOARD_STYLE_TOURNAMENT
+          && storyBoard(3)->style == BOARD_STYLE_WORLD);
+    CHECK(storyBoard(-1) == storyBoard(0) && storyBoard(9) == storyBoard(0));
+    int boardsOk = 1;
+    for (int p = 0; p < STORY_PARTS; p++) {
+        const StoryBoard *sb = storyBoard(p);
+        if (sb->rows < WIN_LEN || sb->cols < WIN_LEN || sb->rows > BOARD_MAX_ROWS || sb->cols > BOARD_MAX_COLS
+            || sb->rows > AI_MAX_ROWS || sb->cols > AI_MAX_COLS) boardsOk = 0;
+    }
+    CHECK(boardsOk);
 
     /* tien trinh: mo khoa tung chuong, khong lui, luu / doc file */
     rename(STORY_FILE, "__story_backup.txt");
@@ -804,6 +812,96 @@ static void testStory(void) {
     storyReset();
 }
 
+
+/* Danh lien tiep cac o theo thu tu (X, O, X, ...). Tra ve ket qua nuoc cuoi. */
+static int playSeq(Board *b, const int (*rc)[2], int n) {
+    int res = RES_NONE;
+    for (int k = 0; k < n; k++) res = boardPlay(b, rc[k][0], rc[k][1]);
+    return res;
+}
+
+static void testAnyBoard(void) {
+    printf("ban co kich thuoc bat ky (cot truyen)\n");
+    Board b;
+    boardInit(&b, 30, 20);
+    CHECK(b.rows == 30 && b.cols == 20 && b.turn == 1 && b.moves == 0);
+    boardInit(&b, 2, 99);
+    CHECK(b.rows == WIN_LEN && b.cols == BOARD_MAX_COLS);              /* kich thuoc bi gioi han */
+
+    boardInit(&b, 30, 20);
+    CHECK(boardInside(&b, 29, 19) && !boardInside(&b, 30, 0) && !boardInside(&b, 0, 20) && !boardInside(&b, -1, 0));
+    CHECK(boardPlay(&b, 30, 0) == BOARD_ILLEGAL && b.moves == 0);
+    CHECK(boardPlay(&b, 0, 0) == RES_NONE && b.cell[0][0] == 1 && b.turn == -1);
+    CHECK(boardPlay(&b, 0, 0) == BOARD_ILLEGAL && b.turn == -1);     /* o da co quan */
+
+    /* X thang hang ngang sat goc duoi phai cua giay vo (hang 29, cot 15..19) */
+    boardInit(&b, 30, 20);
+    static const int h[][2] = { {29,15},{0,0}, {29,16},{0,1}, {29,17},{0,2}, {29,18},{5,5}, {29,19} };
+    CHECK(playSeq(&b, h, 9) == RES_X_WIN && b.winCount == 5 && b.winR[0] == 29 && b.winC[0] == 15 && b.winC[4] == 19);
+    CHECK(boardPlay(&b, 10, 10) == BOARD_ILLEGAL);                     /* van da ket thuc */
+
+    /* O thang hang doc o cot cuoi, nuoc cuoi danh vao giua */
+    boardInit(&b, 30, 20);
+    static const int v[][2] = { {0,0},{25,19}, {0,2},{26,19}, {0,4},{28,19}, {2,2},{29,19}, {4,4},{27,19} };
+    CHECK(playSeq(&b, v, 10) == RES_O_WIN && b.winCount == 5 && b.winR[0] == 25 && b.winR[4] == 29);
+
+    /* cheo / ; 6 quan van thang */
+    boardInit(&b, 15, 15);
+    static const int d[][2] = { {10,0},{0,14}, {9,1},{1,14}, {8,2},{2,14}, {7,3},{0,12}, {5,5},{0,10}, {6,4} };
+    CHECK(playSeq(&b, d, 11) == RES_X_WIN && b.winCount == 6);
+
+    /* hoa: ban 5x5 day ma khong ai co 5 */
+    boardInit(&b, 5, 5);
+    static const char pat[5][6] = { "XXOOX", "OOXXO", "XXOOX", "OOXXO", "XXOOX" };
+    int xs[13][2], os[12][2], nx = 0, no = 0, res = RES_NONE;
+    for (int r = 0; r < 5; r++)
+        for (int c = 0; c < 5; c++) {
+            if (pat[r][c] == 'X') { xs[nx][0] = r; xs[nx][1] = c; nx++; }
+            else { os[no][0] = r; os[no][1] = c; no++; }
+        }
+    for (int k = 0; k < 13 && res == RES_NONE; k++) {
+        res = boardPlay(&b, xs[k][0], xs[k][1]);
+        if (k < 12 && res == RES_NONE) res = boardPlay(&b, os[k][0], os[k][1]);
+    }
+    CHECK(res == RES_DRAW && b.moves == 25 && b.winCount == 0);
+
+    /* di lai */
+    boardInit(&b, 30, 20);
+    int r, c;
+    CHECK(boardUndo(&b, &r, &c) == 0 && boardLastMove(&b, &r, &c) == 0);
+    boardPlay(&b, 3, 4); boardPlay(&b, 5, 6);
+    CHECK(boardLastMove(&b, &r, &c) && r == 5 && c == 6);
+    CHECK(boardUndo(&b, &r, &c) && r == 5 && c == 6 && b.cell[5][6] == 0 && b.turn == -1 && b.moves == 1);
+    CHECK(boardUndo(&b, &r, &c) && r == 3 && c == 4 && b.turn == 1 && b.moves == 0);
+    boardInit(&b, 30, 20);
+    CHECK(playSeq(&b, h, 9) == RES_X_WIN);
+    CHECK(boardUndo(&b, &r, &c) && b.winCount == 0 && boardPlay(&b, 29, 19) == RES_X_WIN);   /* danh lai -> thang lai */
+
+    /* may tren giay vo 30x20: chan 4 quan cua X o mep duoi, va tu thang khi co 4 */
+    static signed char g[AI_MAX_ROWS][AI_MAX_COLS];
+    memset(g, 0, sizeof g);
+    for (int k = 15; k <= 18; k++) g[29][k] = 1;
+    g[5][5] = g[6][6] = g[7][7] = -1;
+    int okBlock = 1;
+    for (int level = AI_EASY; level <= AI_HARD; level++) {
+        r = c = -1;
+        if (!aiChooseMoveGrid(level, -1, &g[0][0], 30, 20, AI_MAX_COLS, &r, &c)
+            || !(r == 29 && (c == 14 || c == 19))) okBlock = 0;
+    }
+    CHECK(okBlock);
+    for (int k = 10; k <= 13; k++) g[k][0] = -1;                        /* O co 4 quan o cot 0 */
+    r = c = -1;
+    CHECK(aiChooseMoveGrid(AI_MEDIUM, -1, &g[0][0], 30, 20, AI_MAX_COLS, &r, &c) && c == 0 && (r == 9 || r == 14));
+    CHECK(aiChooseMoveGrid(AI_EASY, -1, &g[0][0], 31, 20, AI_MAX_COLS, &r, &c) == 0);   /* qua lon */
+    /* ban trong: may danh gan giua ban */
+    memset(g, 0, sizeof g);
+    CHECK(aiChooseMoveGrid(AI_HARD, -1, &g[0][0], 30, 20, AI_MAX_COLS, &r, &c) && r == 15 && c == 10);
+    /* sau khi dung ban 30x20, che do console (12x12) van dung kich thuoc cu */
+    resetData();
+    currX = 6; currY = 6; turn = 1; checkLegalEnter(1);
+    CHECK(aiChooseMove(AI_MEDIUM, -1, &r, &c) && r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE);
+}
+
 int main(void) {
     testWinLines();
     testLoadState();
@@ -818,6 +916,7 @@ int main(void) {
     testUndo();
     testClock();
     testStory();
+    testAnyBoard();
     printf("\n%d dung, %d sai\n", passed, failed);
     return failed ? 1 : 0;
 }
