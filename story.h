@@ -2,32 +2,48 @@
 /* ===================== STORY: che do cot truyen =====================
  * "Duong den ngoi vuong caro": 20 chuong, moi chuong la 1 tran dau voi may.
  * Thang chuong i thi mo khoa chuong i+1. Tien trinh luu vao STORY_FILE.
- * File nay chi chua DU LIEU chuong + tien trinh (khong ve man hinh, khong dung
- * Windows) nen kiem thu doc lap duoc. Luong man hinh nam o control.c, ve o view.c.
+ * File nay chi chua DU LIEU (nhan vat, chuong, loi thoai) + tien trinh, khong ve
+ * man hinh, khong dung Windows nen kiem thu doc lap duoc. Luong man hinh nam o
+ * control.c, ve o view.c, chan dung o portrait.c.
  *
- * Them / sua noi dung 1 chuong: chi can sua bang CHAPTERS trong story.c
- * (moi cau co ban Tieng Viet + English; test_logic kiem tra du ban dich va do dai).
+ * Them / sua noi dung: sua bang CHARACTERS / CHAPTERS trong story.c (moi cau co ban
+ * Tieng Viet + English; test_logic kiem tra du ban dich va cau vua khung thoai).
  */
 
 #define STORY_CHAPTERS 20
 #define STORY_PARTS 4
-#define STORY_INTRO_LINES 4
-#define STORY_OUTRO_LINES 2
-#define STORY_LINE_MAX 84           /* do rong toi da 1 dong loi thoai (o tren man hinh) */
+#define STORY_INTRO_LINES 6         /* toi da so cau thoai truoc tran */
+#define STORY_WIN_LINES 3           /* ... sau khi thang */
+#define STORY_LOSE_LINES 2          /* ... sau khi thua */
+#define STORY_TEXT_W 80             /* do rong 1 dong chu trong khung thoai */
+#define STORY_TEXT_ROWS 3           /* 1 cau thoai toi da 3 dong */
 #define STORY_FILE "caro_story.txt"
 
 typedef struct { const char *vi, *en; } StoryText;   /* 1 cau, 2 ngon ngu */
 
+/* Nhan vat (thu tu trung voi bang chan dung trong portrait.c) */
+enum {
+    CH_YOU, CH_TUAN, CH_HAI, CH_LAN, CH_KHOA, CH_DUCANH, CH_ONGTU, CH_MAI, CH_PHONG,
+    CH_LONG, CH_QUANG, CH_THAO, CH_BAO, CH_KHOI, CH_KENJI, CH_IVAN, CH_CARLOS, CH_ELENA,
+    CH_COUNT
+};
+#define CH_NARRATOR (-1)            /* loi dan truyen (khong ai noi) */
+
+typedef struct {
+    int who;                        /* CH_... hoac CH_NARRATOR */
+    StoryText text;                 /* text.vi == NULL: het doan thoai */
+} StoryLine;
+
 typedef struct {
     int part;                       /* 0..STORY_PARTS-1 */
     StoryText title;
-    StoryText opponent;             /* ten doi thu (cam quan O) */
+    int opponent;                   /* CH_... (cam quan O) */
     int aiLevel;                    /* AI_EASY / AI_MEDIUM / AI_HARD (ai.h) */
     int timeLimit;                  /* giay moi ben */
     int allowUndo;                  /* 1 = duoc di lai (phim U) */
-    StoryText intro[STORY_INTRO_LINES];   /* truoc tran; .vi == NULL: het loi thoai */
-    StoryText win[STORY_OUTRO_LINES];     /* sau khi thang */
-    StoryText lose[STORY_OUTRO_LINES];    /* sau khi thua */
+    StoryLine intro[STORY_INTRO_LINES];
+    StoryLine win[STORY_WIN_LINES];
+    StoryLine lose[STORY_LOSE_LINES];
 } Chapter;
 
 extern int storyChapter;            /* chuong dang dau (1..20), 0 = khong o che do cot truyen */
@@ -35,6 +51,15 @@ extern int storyChapter;            /* chuong dang dau (1..20), 0 = khong o che 
 const Chapter *storyGet(int idx);   /* idx 0..19; ngoai pham vi -> NULL */
 const char *storyText(StoryText t); /* cau theo ngon ngu dang chon ("" neu NULL) */
 const char *storyPartName(int part);
+/* Ten nhan vat. CH_YOU: ten nguoi choi 1 trong Cai dat. CH_NARRATOR / sai: "". */
+const char *storyCharName(int who);
+int  storyCharColor(int who);       /* mau ten nhan vat (mau console) */
+int  storyLineCount(const StoryLine *lines, int max);   /* so cau truoc cau rong dau tien */
+
+/* Ngat cau thanh cac dong rong toi da `width` o (ngat o dau cach; tu qua dai thi cat).
+ * Ghi vi tri byte bat dau / so byte cua toi da maxRows dong vao start[] / len[].
+ * Tra ve tong so dong can (co the > maxRows). */
+int  storyWrap(const char *text, int width, int maxRows, int start[], int len[]);
 
 /* ---- tien trinh ---- */
 int  storyCleared(void);            /* so chuong da qua (chuong 1..N) */

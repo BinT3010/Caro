@@ -1,6 +1,6 @@
 /* Kiem thu phan logic (model + storage + sound), KHONG can man hinh console.
  * Bien dich va chay tu thu muc du an:
- *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c -o test_logic.exe -lwinmm
+ *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c portrait.c -o test_logic.exe -lwinmm
  *   test_logic.exe
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -15,6 +15,7 @@
 #include "utf8.h"
 #include "lang.h"
 #include "story.h"
+#include "portrait.h"
 #include "view.h"   /* chi lay hang so man hinh (SCREEN_W, HUD_W) */
 #include <stdlib.h>
 
@@ -641,63 +642,134 @@ static int storyWidthOk(StoryText t, int maxW) {
     return t.vi && t.en && t.vi[0] && t.en[0] && utf8Width(t.vi) <= maxW && utf8Width(t.en) <= maxW;
 }
 
+/* Cau thoai: du 2 ngon ngu, nguoi noi hop le, vua STORY_TEXT_ROWS dong trong khung thoai. */
+static int storyLineOk(const StoryLine *l) {
+    int s[8], n[8];
+    if (!l->text.vi || !l->text.en || !l->text.vi[0] || !l->text.en[0]) return 0;
+    if (l->who != CH_NARRATOR && (l->who < 0 || l->who >= CH_COUNT)) return 0;
+    return storyWrap(l->text.vi, STORY_TEXT_W, 8, s, n) <= STORY_TEXT_ROWS
+        && storyWrap(l->text.en, STORY_TEXT_W, 8, s, n) <= STORY_TEXT_ROWS;
+}
+
+/* Doan thoai: co it nhat 1 cau, cac cau lien tiep tu dau (khong co lo hong). */
+static int storyGroupOk(const StoryLine *lines, int max) {
+    int n = storyLineCount(lines, max);
+    if (n == 0) return 0;
+    for (int k = 0; k < n; k++) if (!storyLineOk(&lines[k])) return 0;
+    for (int k = n; k < max; k++) if (lines[k].text.vi || lines[k].text.en) return 0;
+    return 1;
+}
+
+static int portraitOk(const char *const *px, int w, int h) {
+    if (!px) return 0;
+    for (int y = 0; y < h; y++) {
+        if (!px[y] || (int)strlen(px[y]) != w) return 0;
+        for (int x = 0; x < w; x++)
+            if (px[y][x] != '.' && portraitColor(px[y][x]) < 0) return 0;
+    }
+    return 1;
+}
+
 static void testStory(void) {
     printf("cot truyen\n");
-    /* du lieu 20 chuong: du ban dich, vua man hinh, gia tri hop le */
+
+    /* ngat dong */
+    int s[8], n[8];
+    CHECK(storyWrap("", 10, 8, s, n) == 0);
+    CHECK(storyWrap("abc def", 10, 8, s, n) == 1 && s[0] == 0 && n[0] == 7);
+    CHECK(storyWrap("abc def ghi", 7, 8, s, n) == 2 && n[0] == 7 && s[1] == 8 && n[1] == 3);
+    CHECK(storyWrap("abcdefghij", 4, 8, s, n) == 3 && n[0] == 4 && s[2] == 8 && n[2] == 2);   /* tu qua dai: cat */
+    CHECK(storyWrap("  ab   cd", 3, 8, s, n) == 2 && s[0] == 2 && n[0] == 2 && s[1] == 7);
+    CHECK(storyWrap("Ông cụ đội nón lá", 6, 8, s, n) == 3);     /* dem theo ky tu, khong theo byte */
+    CHECK(n[0] == (int)strlen("Ông cụ") && strcmp("Ông cụ đội nón lá" + s[2], "nón lá") == 0
+          && n[2] == (int)strlen("nón lá"));
+    CHECK(storyWrap("a b c d e f", 3, 2, s, n) == 3);              /* tra ve so dong can, chi ghi 2 */
+
+    /* nhan vat + chan dung */
+    int charsOk = 1;
+    for (int c = 0; c < CH_COUNT; c++) {
+        if (!portraitOk(portraitPixels(c), PORTRAIT_W, PORTRAIT_PX_H)) { charsOk = 0; printf("    chan dung %d sai\n", c); }
+        for (int l = 0; l < LANG_COUNT; l++) {
+            langSet(l);
+            int w = utf8Width(storyCharName(c));
+            if (c != CH_YOU && (w == 0 || w > PORTRAIT_W - 2)) { charsOk = 0; printf("    ten nhan vat %d sai\n", c); }
+        }
+        if (storyCharColor(c) < 1 || storyCharColor(c) > 15) charsOk = 0;
+    }
+    langSet(LANG_VI);
+    CHECK(charsOk);
+    CHECK(portraitOk(vsPixels(), VS_W, VS_PX_H));
+    CHECK(portraitPixels(-1) == NULL && portraitPixels(CH_COUNT) == NULL);
+    CHECK(portraitColor('.') == -1 && portraitColor('k') == 0 && portraitColor('w') == 15 && portraitColor('y') == 14);
+    CHECK(portraitDimColor(14) == 7 && portraitDimColor(4) == 0);
+    CHECK(strcmp(storyCharName(CH_YOU), settings.name[0]) == 0 && strcmp(storyCharName(CH_NARRATOR), "") == 0);
+    CHECK(strcmp(storyCharName(CH_ONGTU), "Ông Tư") == 0);
+
+    /* 20 chuong: du lieu hop le, loi thoai du 2 ngon ngu va vua khung */
     int dataOk = 1;
     CHECK(storyGet(-1) == NULL && storyGet(STORY_CHAPTERS) == NULL);
     for (int i = 0; i < STORY_CHAPTERS; i++) {
         const Chapter *ch = storyGet(i);
         int ok = ch != NULL
-            && ch->part == i / 5                                     /* 4 phan x 5 chuong */
-            && storyWidthOk(ch->title, STORY_COL_W - STORY_MARK_W - 5)   /* " 20. " + ten vua cot */
-            && storyWidthOk(ch->opponent, NAME_CHARS)
+            && ch->part == i / 5                                              /* 4 phan x 5 chuong */
+            && storyWidthOk(ch->title, STORY_LIST_W - STORY_MARK_W - 5)       /* " 20. " + ten vua danh sach */
+            && ch->opponent > CH_YOU && ch->opponent < CH_COUNT
             && (ch->aiLevel == AI_EASY || ch->aiLevel == AI_MEDIUM || ch->aiLevel == AI_HARD)
             && (ch->timeLimit == TIME_5_MIN || ch->timeLimit == TIME_10_MIN || ch->timeLimit == TIME_15_MIN)
-            && (ch->allowUndo == 0 || ch->allowUndo == 1);
-        /* loi thoai: co thi phai du 2 ngon ngu, vua dong, khong co %; cac dong co lien tiep tu dau */
-        const StoryText *groups[3] = { ch ? ch->intro : NULL, ch ? ch->win : NULL, ch ? ch->lose : NULL };
-        const int sizes[3] = { STORY_INTRO_LINES, STORY_OUTRO_LINES, STORY_OUTRO_LINES };
-        for (int g = 0; ok && g < 3; g++) {
-            int ended = 0;
-            for (int k = 0; k < sizes[g]; k++) {
-                StoryText t = groups[g][k];
-                if (!t.vi && !t.en) { ended = 1; continue; }
-                if (ended || !storyWidthOk(t, STORY_LINE_MAX) || strchr(t.vi, '%') || strchr(t.en, '%')) ok = 0;
-            }
+            && (ch->allowUndo == 0 || ch->allowUndo == 1)
+            && storyGroupOk(ch->intro, STORY_INTRO_LINES)
+            && storyGroupOk(ch->win, STORY_WIN_LINES)
+            && storyGroupOk(ch->lose, STORY_LOSE_LINES);
+        /* dong tieu de man hinh loi thoai: ten phan (trai) + "Chuong N: ten" (phai) khong de len nhau */
+        for (int l = 0; ok && l < LANG_COUNT; l++) {
+            char b[200];
+            langSet(l);
+            snprintf(b, sizeof b, trIn(l, S_STORY_CHAPTER), i + 1, storyText(ch->title));
+            if (utf8Width(storyPartName(ch->part)) + 2 + utf8Width(b) > STORY_DLG_BOX_W) ok = 0;
         }
+        langSet(LANG_VI);
         if (!ok) { dataOk = 0; printf("    chuong %d sai du lieu\n", i + 1); }
     }
     CHECK(dataOk);
-    /* chuong 1-3 da co loi thoai rieng */
-    for (int i = 0; i < 3; i++)
-        CHECK(storyGet(i)->intro[0].vi && storyGet(i)->win[0].vi && storyGet(i)->lose[0].vi);
-    /* do kho khong giam dan theo chuong */
-    int mono = 1;
+    int mono = 1;                                                     /* do kho khong giam dan */
     for (int i = 1; i < STORY_CHAPTERS; i++) if (storyGet(i)->aiLevel < storyGet(i - 1)->aiLevel) mono = 0;
     CHECK(mono);
+    /* cac cau he thong chen vao doan thoai cung phai vua khung */
+    int sysOk = 1;
+    static const StrId sys[] = { S_STORY_DRAW, S_STORY_FINAL, S_STORY_GENERIC_WIN, S_STORY_GENERIC_LOSE };
+    for (size_t k = 0; k < sizeof sys / sizeof sys[0]; k++) {
+        StoryLine l = { CH_NARRATOR, { trIn(LANG_VI, sys[k]), trIn(LANG_EN, sys[k]) } };
+        if (!storyLineOk(&l)) sysOk = 0;
+    }
+    CHECK(sysOk);
 
-    /* ten phan, ten theo ngon ngu, nhan danh sach, HUD */
+    /* ten theo ngon ngu, chu tren man hinh vua cho */
     langSet(LANG_EN);
     CHECK(strcmp(storyText(storyGet(0)->title), "Recess") == 0 && strcmp(storyPartName(3), "Part 4 - World") == 0);
+    CHECK(strcmp(storyCharName(CH_ONGTU), "Old Mr. Tu") == 0);
     langSet(LANG_VI);
     CHECK(strcmp(storyText(storyGet(0)->title), "Giờ ra chơi") == 0 && strcmp(storyPartName(0), "Phần 1 - Trường học") == 0);
     CHECK(strcmp(storyPartName(9), "") == 0);
     StoryText none = { NULL, NULL };
     CHECK(strcmp(storyText(none), "") == 0);
     int uiOk = 1;
+    const int panelW = SCREEN_W - STORY_PANEL_X - 3;                 /* chu trong khung ben phai */
     for (int l = 0; l < LANG_COUNT; l++) {
         char b[200];
-        if (utf8Width(trIn(l, S_STORY_MARK_CLEARED)) + 3 > STORY_MARK_W           /* " [" + nhan + "]" */
+        if (utf8Width(trIn(l, S_STORY_MARK_CLEARED)) + 3 > STORY_MARK_W
             || utf8Width(trIn(l, S_STORY_MARK_LOCKED)) + 3 > STORY_MARK_W) uiOk = 0;
         if (utf8Width(trIn(l, S_HUD_KEYS_STORY)) > HUD_W || utf8Width(trIn(l, S_HUD_NO_UNDO)) > HUD_W) uiOk = 0;
         snprintf(b, sizeof b, trIn(l, S_HUD_STORY_MODE), STORY_CHAPTERS); if (utf8Width(b) > HUD_W) uiOk = 0;
-        for (int p = 0; p < STORY_PARTS; p++) { langSet(l); if (utf8Width(storyPartName(p)) > STORY_COL_W) uiOk = 0; }
-        for (int i = 0; i < STORY_CHAPTERS; i++) {               /* cau chung voi ten doi thu */
-            langSet(l);
-            snprintf(b, sizeof b, trIn(l, S_STORY_GENERIC_INTRO), storyText(storyGet(i)->opponent));
-            if (utf8Width(b) > STORY_LINE_MAX) uiOk = 0;
-        }
+        snprintf(b, sizeof b, trIn(l, S_STORY_LEVEL), trIn(l, S_LEVEL_MEDIUM)); if (utf8Width(b) > panelW) uiOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_STORY_TIME), 15);                if (utf8Width(b) > panelW) uiOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_STORY_PROGRESS), 20, 20);        if (utf8Width(b) > panelW) uiOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_STORY_MATCH_INFO), trIn(l, S_LEVEL_MEDIUM), 15);
+        if (utf8Width(b) > STORY_CARD_RX - STORY_CARD_LX - PORTRAIT_W - 2) uiOk = 0;   /* giua 2 chan dung */
+        if (utf8Width(trIn(l, S_STORY_UNDO_YES)) > panelW || utf8Width(trIn(l, S_STORY_LOCKED_HINT)) > panelW) uiOk = 0;
+        for (int r = S_STORY_RESULT_WIN; r <= S_STORY_RESULT_DRAW; r++)
+            if (utf8Width(trIn(l, (StrId)r)) > 22) uiOk = 0;          /* khung ket qua rong 26 */
+        langSet(l);
+        for (int p = 0; p < STORY_PARTS; p++) if (utf8Width(storyPartName(p)) > STORY_LIST_W - 4) uiOk = 0;
     }
     langSet(LANG_VI);
     CHECK(uiOk);

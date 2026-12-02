@@ -116,13 +116,20 @@ static void typeUtf8(const char *s) {
     }
 }
 
-/* Cot trai cua man hinh chon chuong (chuong 1-10, 45 o dau dong y) co chua s? */
+/* Danh sach chuong (46 o dau dong y, ben trai khung chan dung) co chua s? */
 static int leftHas(int y, const WCHAR *s) {
-    WCHAR half[46];
+    WCHAR half[47];
     readScreen();
-    wcsncpy(half, wscr[y], 45);
-    half[45] = 0;
+    wcsncpy(half, wscr[y], 46);
+    half[46] = 0;
     return wcsstr(half, s) != NULL;
+}
+
+/* So o tren man hinh co ky tu ch (vd U+2580: o cua chan dung pixel art). */
+static int countChar(WCHAR ch) {
+    readScreen(); int n = 0;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (wscr[y][x] == ch) n++;
+    return n;
 }
 
 static char cell(int r, int c) { readScreen(); return (char)wscr[2 * r + 2][4 * c + 5]; }
@@ -403,30 +410,43 @@ int main(int argc, char **argv) {
     down(1); enter();
     check("Cot truyen: tieu de + tien trinh 0/20", waitFor("CỐT TRUYỆN - ĐƯỜNG ĐẾN NGÔI VƯƠNG CARO", 2000)
           && onScreen("Đã qua: 0 / 20 chương"));
-    check("Danh sach du 4 phan, chuong 1 va 20", onScreen("Phần 1 - Trường học") && onScreen("Phần 2 - Khu vực")
-          && onScreen("Phần 3 - Quốc gia") && onScreen("Phần 4 - Thế giới") && onScreen(" 1. Giờ ra chơi")
-          && onScreen("20. Chung kết thế giới"));
-    check("Ten dai nhat (chuong 19) khong bi cat", onScreen("19. Bán kết - Kình địch cuối cùng"));
-    check("Chuong 2 tro di bi khoa, chuong 1 thi khong", onScreen("Thách đấu cả lớp")
-          && !leftHas(5, L"[") && leftHas(6, L"[kh\x00F3" L"a]") && leftHas(16, L"[kh\x00F3" L"a]"));
-    check("Thong tin chuong 1: doi thu Tuấn, Dễ, 15 phut, duoc di lai", onScreen("Chương 1: Giờ ra chơi")
-          && onScreen("Đối thủ   : Tuấn") && onScreen("Độ khó    : Dễ") && onScreen("Thời gian : 15 phút mỗi bên")
-          && onScreen("Đi lại    : được (phím U)"));
+    check("Danh sach du 4 phan, chuong 1 va 20, ten dai nhat khong bi cat", onScreen("Phần 1 - Trường học")
+          && onScreen("Phần 2 - Khu vực") && onScreen("Phần 3 - Quốc gia") && onScreen("Phần 4 - Thế giới")
+          && onScreen(" 1. Giờ ra chơi") && onScreen("20. Chung kết thế giới") && onScreen("19. Bán kết - Kình địch cuối cùng"));
+    check("Chuong 1 mo, chuong 2 va 20 khoa", !leftHas(4, L"[") && leftHas(5, L"[kh\x00F3" L"a]")
+          && leftHas(26, L"[kh\x00F3" L"a]"));
+    check("Khung phai: chuong 1, chan dung Tuấn, do kho, thoi gian, di lai", onScreen("CHƯƠNG 1") && onScreen("Tuấn")
+          && onScreen("Độ khó    : Dễ") && onScreen("Thời gian : 15 phút mỗi bên") && onScreen("Đi lại    : được (phím U)")
+          && countChar(0x2580) > 30);
     dump("danh sach chuong");
-    arrow(VK_RIGHT);
-    check("Mui ten phai: sang cot phai (chuong 11, dang khoa)", waitFor("Chương 11: Trại huấn luyện", 1500)
-          && onScreen("Thắng chương trước để mở khóa chương này."));
-    arrow(VK_LEFT); down(1);
-    check("Chon chuong 2", waitFor("Chương 2: Thách đấu cả lớp", 1500));
+    arrow(VK_DOWN);
+    check("Chuong 2 dang khoa: chan dung bong den, ten '???'", waitFor("CHƯƠNG 2", 1500) && onScreen("???")
+          && onScreen("Thắng chương trước để mở khóa."));
     enter();
     check("Vao chuong dang khoa -> bao loi", waitFor("Chương này chưa mở khóa!", 1500));
-    arrow(VK_UP); enter();
-    check("Loi thoai truoc tran chuong 1", waitFor("Tuấn: Ê, làm ván caro không?", 2000) && onScreen("Phần 1 - Trường học")
-          && onScreen("Chương 1: Giờ ra chơi") && onScreen("Enter: bắt đầu trận đấu"));
+    arrow(VK_RIGHT);
+    check("Mui ten phai: nhay sang phan sau (chuong 6)", waitFor("CHƯƠNG 6", 1500));
+    arrow(VK_LEFT);
+    check("Mui ten trai: ve phan truoc (chuong 1)", waitFor("CHƯƠNG 1", 1500));
+    enter();
+    check("Loi thoai chuong 1: cau dan truyen dau tien, tieu de, VS", waitFor("Giờ ra chơi. Cả lớp ồn ào", 3000)
+          && onScreen("Chương 1: Giờ ra chơi") && onScreen("Phần 1 - Trường học") && onScreen("Độ khó Dễ · 15 phút/bên")
+          && onScreen("1/5") && onScreen("Enter / Space: câu tiếp"));
+    check("Hai bang ten: An (trai) va Tuấn (phai)", onScreen("An") && onScreen("Tuấn"));
     dump("loi thoai chuong 1");
+    waitFor("\xE2\x96\xBC", 3000);                        /* cho cau 1 hien het */
+    enter();
+    check("Cau 2: Tuấn noi, ten tren khung thoai", waitFor("Ê, chán thế! Làm ván caro không?", 3000) && onScreen("2/5")
+          && onScreen("\xE2\x94\xA4 Tuấn \xE2\x94\x9C"));
+    readScreen();
+    check("Nguoi dang noi (Tuấn) sang bang ten, nguoi kia (An) toi", (attr[17][63] >> 4) == 14 && (attr[17][7] >> 4) == 8);
     esc();
-    check("Esc o loi thoai -> ve danh sach chuong", waitFor("Đã qua: 0 / 20 chương", 2000));
-    enter(); waitFor("Tuấn: Ê", 2000); enter();
+    check("Esc: bo qua toi cau cuoi + hoi vao tran", waitFor("Mày cầm X, đi trước đi.", 3000) && onScreen("5/5")
+          && waitFor("Enter: bắt đầu trận đấu", 1500));
+    dump("het loi thoai chuong 1");
+    esc();
+    check("Esc o cau cuoi -> ve danh sach chuong", waitFor("Đã qua: 0 / 20 chương", 2000));
+    enter(); waitFor("Giờ ra chơi. Cả lớp", 3000); esc(); waitFor("Enter: bắt đầu trận đấu", 3000); enter();
     check("Vao tran: HUD che do cot truyen, doi thu Tuấn, 15 phut", waitFor("Chế độ: cốt truyện - chương 1", 3000)
           && onScreen("[O] Tuấn") && onScreen("Giờ mỗi bên: 15 phút") && onScreen("Cốt truyện: không lưu/tải ván")
           && onScreen("U: đi lại (đã dùng 0 lần)"));
@@ -450,15 +470,16 @@ int main(int argc, char **argv) {
 
     { FILE *sf = fopen("caro_story.txt", "w"); fputs("cleared=5\n", sf); fclose(sf); }   /* gia lap da qua 5 chuong */
     down(1); enter();
-    check("Tien trinh doc tu file: 5/20, chon san chuong 6", waitFor("Đã qua: 5 / 20 chương", 2000)
-          && onScreen("Chương 6: Ông cụ công viên") && onScreen("Đối thủ   : Ông Tư") && onScreen("Độ khó    : Trung bình")
-          && onScreen("Đi lại    : không"));
-    check("Chuong 1-5 '[thắng]', chuong 6 mo, chuong 7 khoa", leftHas(5, L"[th\x1EAFng]") && leftHas(9, L"[th\x1EAFng]")
-          && !leftHas(12, L"[") && leftHas(13, L"[kh\x00F3" L"a]"));
+    check("Tien trinh doc tu file: 5/20, chon san chuong 6 (Ông Tư)", waitFor("Đã qua: 5 / 20 chương", 2000)
+          && onScreen("CHƯƠNG 6") && onScreen("Ông Tư") && onScreen("Độ khó    : Trung bình") && onScreen("Đi lại    : không"));
+    check("Chuong 1-5 '[thắng]', chuong 6 mo, chuong 7 khoa", leftHas(4, L"[th\x1EAFng]") && leftHas(8, L"[th\x1EAFng]")
+          && !leftHas(10, L"[") && leftHas(11, L"[kh\x00F3" L"a]"));
     dump("da qua 5 chuong");
     enter();
-    check("Chuong chua viet loi thoai: dung cau chung", waitFor("Ông Tư đang chờ bạn ở bàn cờ.", 2000));
-    enter();
+    check("Loi thoai chuong 6", waitFor("Chiều tà. Dưới gốc bàng", 3000) && onScreen("Chương 6: Ông cụ công viên"));
+    esc();
+    check("Cau cuoi chuong 6: bao khong con duoc di lai", waitFor("Từ chương này không còn được đi lại.", 3000));
+    waitFor("Enter: bắt đầu trận đấu", 1500); enter();
     check("Chuong 6: HUD bao khong cho di lai", waitFor("Chế độ: cốt truyện - chương 6", 3000)
           && onScreen("[O] Ông Tư") && onScreen("Chương này không cho đi lại"));
     curR = curC = 0;

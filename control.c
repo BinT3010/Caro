@@ -640,6 +640,8 @@ static void newGameMenu(void) {
 
 /* ---------------- cot truyen ---------------- */
 
+#define TYPE_DELAY_MS 14        /* hieu ung go chu: moi ky tu cach nhau 14 ms */
+
 /* Cho Enter (tra ve 1) hoac Esc (tra ve 0). */
 static int waitEnterEsc(void) {
     for (;;) {
@@ -651,38 +653,77 @@ static int waitEnterEsc(void) {
 
 /* Man hinh chon chuong. Tra ve chi so chuong (0..19) hoac -1 neu quay lai. */
 static int chapterSelect(int sel) {
-    const int half = STORY_CHAPTERS / 2;
     clearScreen();
     showCursor(0);
     for (;;) {
         drawChapterSelect(sel);
         int key = readKey(0);
-        clearMessage();
+        drawStoryNotice("", 7);
         if (key == KEY_UP) { sel = (sel + STORY_CHAPTERS - 1) % STORY_CHAPTERS; soundPlay(SND_MENU); }
         else if (key == KEY_DOWN) { sel = (sel + 1) % STORY_CHAPTERS; soundPlay(SND_MENU); }
-        else if (key == KEY_LEFT || key == KEY_RIGHT) { sel = (sel + half) % STORY_CHAPTERS; soundPlay(SND_MENU); }
+        else if (key == KEY_LEFT) { sel = (sel / 5 * 5 + STORY_CHAPTERS - 5) % STORY_CHAPTERS; soundPlay(SND_MENU); }
+        else if (key == KEY_RIGHT) { sel = (sel / 5 * 5 + 5) % STORY_CHAPTERS; soundPlay(SND_MENU); }
         else if (key == KEY_ENTER) {
             if (storyUnlocked(sel)) return sel;
             soundPlay(SND_ERROR);
-            showMessage(tr(S_STORY_LOCKED), 12);
+            drawStoryNotice(tr(S_STORY_LOCKED), 12);
         }
         else if (key == KEY_ESC) return -1;
+    }
+}
+
+/* Chay 1 doan hoi thoai: moi cau hien dan tung chu (bam phim bat ky de hien het ngay),
+ * Enter / Space sang cau tiep. Esc bo qua phan con lai (dung o cau cuoi).
+ * Chan dung ben phai la nguoi noi gan nhat (khong phai nguoi choi), mac dinh la doi thu. */
+static void playDialogue(int opponent, const StoryLine *lines, int n) {
+    /* nguoi ben phai luc bat dau: nguoi noi dau tien khong phai minh (khong co thi la doi thu) */
+    int right = opponent;
+    for (int i = 0; i < n; i++)
+        if (lines[i].who > CH_YOU && lines[i].who < CH_COUNT) { right = lines[i].who; break; }
+
+    int lastSpeaker = -2, lastRight = -1, skip = 0;
+    for (int i = 0; i < n; i++) {
+        int who = lines[i].who;
+        if (who > CH_YOU && who < CH_COUNT) right = who;
+        int last = i == n - 1;
+        if (skip && !last) continue;                  /* Esc: nhay toi cau cuoi */
+        if (who != lastSpeaker || right != lastRight) {
+            drawStoryCast(right, who);
+            lastSpeaker = who;
+            lastRight = right;
+        }
+        const char *text = storyText(lines[i].text);
+        int total = utf8Width(text), shown = skip ? total : 0;
+        drawStoryHelp(tr(S_HELP_DIALOG));
+        while (_kbhit()) _getch();                    /* bo phim bam thua */
+        while (shown < total) {                       /* hieu ung go chu */
+            drawStoryLine(who, text, shown, i + 1, n);
+            Sleep(TYPE_DELAY_MS);
+            shown += 1;
+            if (_kbhit()) {                            /* bam phim: hien het cau ngay */
+                int key = readKey(0);
+                shown = total;
+                if (key == KEY_ESC) skip = 1;
+            }
+        }
+        drawStoryLine(who, text, total, i + 1, n);
+        if (last) break;                               /* cau cuoi: man hinh goi se hoi tiep */
+        if (skip) continue;
+        for (;;) {
+            int key = readKey(0);
+            if (key == KEY_ENTER || key == ' ') break;
+            if (key == KEY_ESC) { skip = 1; break; }
+        }
     }
 }
 
 /* Loi thoai truoc tran. Tra ve 1 = vao tran, 0 = quay lai danh sach chuong. */
 static int storyIntro(int idx) {
     const Chapter *ch = storyGet(idx);
-    const char *lines[STORY_INTRO_LINES];
-    char generic[200];
-    int n = 0;
-    for (int k = 0; k < STORY_INTRO_LINES; k++)
-        if (ch->intro[k].vi) lines[n++] = storyText(ch->intro[k]);
-    if (n == 0) {                               /* chuong chua viet loi thoai: cau chung */
-        snprintf(generic, sizeof generic, tr(S_STORY_GENERIC_INTRO), storyText(ch->opponent));
-        lines[n++] = generic;
-    }
-    drawStoryDialog(idx, NULL, 7, lines, n, tr(S_HELP_STORY_INTRO));
+    drawStoryFrame(idx, NULL, 0, NULL);
+    drawStoryCast(ch->opponent, CH_NARRATOR);
+    playDialogue(ch->opponent, ch->intro, storyLineCount(ch->intro, STORY_INTRO_LINES));
+    drawStoryHelp(tr(S_HELP_STORY_INTRO));
     return waitEnterEsc();
 }
 
@@ -690,7 +731,7 @@ static int storyIntro(int idx) {
 static void storyPlay(int idx) {
     const Chapter *ch = storyGet(idx);
     resetSession();                             /* nguoi choi (X) lay ten tu Cai dat */
-    snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", storyText(ch->opponent));
+    snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", storyCharName(ch->opponent));
     aiLevel = ch->aiLevel;
     timeLimitSec = ch->timeLimit;
     storyChapter = idx + 1;
@@ -706,26 +747,41 @@ static void storyPlay(int idx) {
 static int storyOutro(int idx, int *won) {
     const Chapter *ch = storyGet(idx);
     const int last = idx == STORY_CHAPTERS - 1;
-    const char *lines[STORY_OUTRO_LINES + 1];
+    StoryLine lines[STORY_WIN_LINES + 1];
     int n = 0;
     *won = storyResult == (AI_MARK == 1 ? RES_O_WIN : RES_X_WIN);
     if (storyResult == RES_DRAW) {
-        lines[n++] = tr(S_STORY_DRAW);
+        lines[n].who = CH_NARRATOR;
+        lines[n].text.vi = trIn(LANG_VI, S_STORY_DRAW);
+        lines[n++].text.en = trIn(LANG_EN, S_STORY_DRAW);
     } else {
-        const StoryText *src = *won ? ch->win : ch->lose;
-        for (int k = 0; k < STORY_OUTRO_LINES; k++)
-            if (src[k].vi) lines[n++] = storyText(src[k]);
-        if (n == 0) lines[n++] = tr(*won ? S_STORY_GENERIC_WIN : S_STORY_GENERIC_LOSE);
+        const StoryLine *src = *won ? ch->win : ch->lose;
+        int cnt = storyLineCount(src, *won ? STORY_WIN_LINES : STORY_LOSE_LINES);
+        for (int k = 0; k < cnt; k++) lines[n++] = src[k];
+        if (n == 0) {
+            StrId g = *won ? S_STORY_GENERIC_WIN : S_STORY_GENERIC_LOSE;
+            lines[n].who = CH_NARRATOR;
+            lines[n].text.vi = trIn(LANG_VI, g);
+            lines[n++].text.en = trIn(LANG_EN, g);
+        }
     }
     if (*won) {
         storyMarkWon(idx);
         storySave();
-        if (last) lines[n++] = tr(S_STORY_FINAL);
+        if (last) {                                    /* ket thuc cot truyen */
+            lines[n].who = CH_NARRATOR;
+            lines[n].text.vi = trIn(LANG_VI, S_STORY_FINAL);
+            lines[n++].text.en = trIn(LANG_EN, S_STORY_FINAL);
+        }
     }
     const char *result = tr(*won ? S_STORY_RESULT_WIN : (storyResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE));
     int color = *won ? 10 : (storyResult == RES_DRAW ? 14 : 12);
-    const char *help = tr(*won ? (last ? S_HELP_STORY_DONE : S_HELP_STORY_WIN) : S_HELP_STORY_LOSE);
-    drawStoryDialog(idx, result, color, lines, n, help);
+    char sub[100] = "";
+    if (*won && !last) snprintf(sub, sizeof sub, tr(S_STORY_UNLOCKED), idx + 2);
+    drawStoryFrame(idx, result, color, sub);
+    drawStoryCast(ch->opponent, CH_NARRATOR);
+    playDialogue(ch->opponent, lines, n);
+    drawStoryHelp(tr(*won ? (last ? S_HELP_STORY_DONE : S_HELP_STORY_WIN) : S_HELP_STORY_LOSE));
     if (!waitEnterEsc() || (*won && last)) return -1;
     return *won ? idx + 1 : idx;
 }
