@@ -99,7 +99,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
   | 1 - Truong hoc | **Giay vo o li 30 hang x 20 cot** (gay xoan, le do, X muc xanh, O muc do) |
   | 2 - Khu vuc | Ban go cau lac bo 15 x 15 |
   | 3 - Quoc gia | Ban thi dau 15 x 15 |
-  | 4 - The gioi | Ban chung ket 15 x 15 (nen toi, vien vang, quan phat sang) |
+  | 4 - The gioi | **Ban go chuan quoc te**: 15 x 15 giao diem, 5 diem sao, toa do A-O / 1-15; **quan den / trang dat tai giao diem** (nguoi choi cam quan den, di truoc; may cam quan trang) |
   Nhap chuot vao o (hoac mui ten + Enter) de danh; o dang tro duoc to sang, nuoc vua danh co cham vang,
   duong thang nhap nhay. Khung ben phai: chan dung + dong ho tung ben (het gio la thua), so nuoc, trang thai
   ("Luot cua ban" / "... dang suy nghi"). May tinh nuoc o luong rieng nen cua so khong bi dung hinh.

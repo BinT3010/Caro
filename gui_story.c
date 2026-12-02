@@ -782,17 +782,20 @@ static void guiUndo(void) {
     showToast(tr(S_UNDO_DONE));
 }
 
+#define GO_MARGIN 26                 /* ban go quoc te: le quanh luoi (khung go + toa do) */
+
 /* Vi tri ban co tren man hinh */
 static void boardGeom(int *bx, int *by, int *cell) {
     int areaX = 20, areaY = 8, areaW = 776, areaH = 704;   /* gan het chieu cao cua so */
     int style = storyBoard(curCh()->part)->style;
-    int padTop = style == BOARD_STYLE_PAPER ? 42 : 26, padSide = style == BOARD_STYLE_PAPER ? 48 : 26;
-    int c1 = (areaW - 2 * padSide) / bd.cols, c2 = (areaH - padTop - 18) / bd.rows;
+    int padTop = style == BOARD_STYLE_PAPER ? 42 : (style == BOARD_STYLE_WORLD ? GO_MARGIN + 8 : 26);
+    int padSide = style == BOARD_STYLE_PAPER ? 48 : (style == BOARD_STYLE_WORLD ? GO_MARGIN + 8 : 26);
+    int c1 = (areaW - 2 * padSide) / bd.cols, c2 = (areaH - 2 * padTop) / bd.rows;
     int c = c1 < c2 ? c1 : c2;
     if (c > 44) c = 44;
     *cell = c;
     *bx = areaX + (areaW - c * bd.cols) / 2 + (style == BOARD_STYLE_PAPER ? 12 : 0);
-    *by = areaY + padTop + (areaH - padTop - 18 - c * bd.rows) / 2;
+    *by = areaY + padTop + (areaH - 2 * padTop - c * bd.rows) / 2;
 }
 
 static void drawPiece(int style, int mark, int cx, int cy, int cell, int fresh) {
@@ -820,11 +823,209 @@ static void drawPiece(int style, int mark, int cx, int cy, int cell, int fresh) 
     if (fresh) disc(cx + cell / 2 - 5, cy - cell / 2 + 5, 3, RGB(250, 204, 21));   /* nuoc vua danh */
 }
 
+
+/* ================= ban go chuan quoc te (Phan 4) =================
+ * 15 x 15 giao diem, quan den / trang dat tai giao diem (nguoi choi cam quan den, di truoc).
+ * O (r, c) cua ban co = giao diem (r, c), nen bat chuot / ban phim khong doi.
+ * Ban + quan duoc ve o do phan giai gap GO_SS lan roi thu nho (quan tron, khong rang cua),
+ * luu dem va chi ve lai khi co nuoc moi; o dang tro, nuoc vua danh, duong thang ve de len tren. */
+#define GO_SS 3
+static HBITMAP goCache;
+static unsigned goKey;
+static int goCacheW, goCacheH;
+
+static COLORREF goWood(void) { return RGB(222, 178, 108); }
+
+/* Quan co (den: mark = 1, trang: mark = -1) tai tam (cx, cy). */
+static void goStone(int mark, int cx, int cy, int r) {
+    disc(cx + r / 8 + 1, cy + r / 5 + 1, r, mix(goWood(), RGB(40, 24, 8), 0.55));     /* bong do tren mat go */
+    if (mark == 1) {
+        disc(cx, cy, r, RGB(22, 22, 24));
+        for (int k = 0; k < 6; k++) {                                        /* anh sang tren-trai */
+            double t = k / 5.0;
+            int rr = (int)(r * (0.62 - 0.1 * k));
+            int ox = (int)(-r * 0.12 * (1 + t * 1.6)), oy = (int)(-r * 0.12 * (1 + t * 1.6));
+            disc(cx + ox, cy + oy, rr, mix(RGB(26, 26, 28), RGB(120, 120, 126), t * 0.85));
+        }
+    } else {
+        disc(cx, cy, r, RGB(160, 158, 150));
+        disc(cx, cy, r - 1, RGB(226, 224, 216));
+        for (int k = 0; k < 6; k++) {
+            double t = k / 5.0;
+            int rr = (int)(r * (0.92 - 0.12 * k));
+            int ox = (int)(-r * 0.06 * (1 + t * 2)), oy = (int)(-r * 0.06 * (1 + t * 2));
+            disc(cx + ox, cy + oy, rr, mix(RGB(228, 226, 218), RGB(255, 255, 255), t));
+        }
+    }
+}
+
+/* Ve mat ban + luoi + toa do + quan vao dc hien tai (toa do logic cua man hinh). */
+static void goPaint(int bx, int by, int cs) {
+    int n = bd.rows, m = bd.cols, bw = cs * m, bh = cs * n;
+    int x0 = bx + cs / 2, y0 = by + cs / 2, x1 = x0 + (m - 1) * cs, y1 = y0 + (n - 1) * cs;
+    roundBox(bx - GO_MARGIN - 6, by - GO_MARGIN - 6, bw + 2 * GO_MARGIN + 12, bh + 2 * GO_MARGIN + 12, 16,
+             RGB(92, 58, 28), RGB(92, 58, 28), 0);                         /* khung go dam */
+    roundBox(bx - GO_MARGIN, by - GO_MARGIN, bw + 2 * GO_MARGIN, bh + 2 * GO_MARGIN, 10, goWood(), goWood(), 0);
+    rngState = 11;
+    for (int i = 0; i < 16; i++) {                                         /* van go doc, mo nhat */
+        int x = bx - GO_MARGIN + rnd(bw + 2 * GO_MARGIN), a = 2 + rnd(3), len = 60 + rnd(80);
+        COLORREF gc = mix(goWood(), RGB(176, 126, 66), 0.18 + rnd(15) / 100.0);
+        POINT p[4] = { { x, by - GO_MARGIN + 4 }, { x + a * 3, by + len }, { x - a * 3, by + bh - len },
+                       { x + a, by + bh + GO_MARGIN - 4 } };
+        LOGBRUSH lb = { BS_SOLID, dimc(gc), 0 };
+        HPEN pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND, 2, &lb, 0, NULL);
+        HGDIOBJ op = SelectObject(dc, pen);
+        PolyBezier(dc, p, 4);
+        SelectObject(dc, op);
+        DeleteObject(pen);
+    }
+    COLORREF ink = RGB(58, 36, 16);
+    for (int i = 0; i < n; i++) line(x0, y0 + i * cs, x1, y0 + i * cs, i == 0 || i == n - 1 ? 2 : 1, ink);
+    for (int j = 0; j < m; j++) line(x0 + j * cs, y0, x0 + j * cs, y1, j == 0 || j == m - 1 ? 2 : 1, ink);
+    if (n == 15 && m == 15) {                                              /* 5 diem sao */
+        static const int sr[5] = { 3, 3, 11, 11, 7 }, sc[5] = { 3, 11, 3, 11, 7 };
+        for (int k = 0; k < 5; k++) disc(x0 + sc[k] * cs, y0 + sr[k] * cs, cs / 9 + 2, ink);
+    }
+    char lab[8];
+    for (int j = 0; j < m; j++) {                                          /* toa do A..O, 15..1 */
+        snprintf(lab, sizeof lab, "%c", 'A' + j);
+        textC(x0 + j * cs, by - GO_MARGIN + 3, lab, fSmall, RGB(92, 58, 28));
+        textC(x0 + j * cs, by + bh + GO_MARGIN - 21, lab, fSmall, RGB(92, 58, 28));
+    }
+    for (int i = 0; i < n; i++) {
+        snprintf(lab, sizeof lab, "%d", n - i);
+        textC(bx - GO_MARGIN + 12, y0 + i * cs - 10, lab, fSmall, RGB(92, 58, 28));
+        textC(bx + bw + GO_MARGIN - 12, y0 + i * cs - 10, lab, fSmall, RGB(92, 58, 28));
+    }
+    int r = cs * 46 / 100;
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < m; j++)
+            if (bd.cell[i][j]) goStone(bd.cell[i][j], x0 + j * cs, y0 + i * cs, r);
+}
+
+static unsigned goStateKey(int cs) {
+    unsigned k = 2166136261u;
+    for (int i = 0; i < bd.moves; i++) k = (k ^ (unsigned)(bd.histR[i] * 64 + bd.histC[i] + 1)) * 16777619u;
+    k = (k ^ (unsigned)bd.moves) * 16777619u;
+    k = (k ^ (unsigned)cs) * 16777619u;
+    k = (k ^ (unsigned)(scale * 1000)) * 16777619u;
+    return (k ^ (dimAmt > 0 ? 7u : 3u)) * 16777619u;
+}
+
+/* Ve ban (lay tu dem neu khong co gi thay doi). */
+static void goBoard(int bx, int by, int cs) {
+    int lx = bx - GO_MARGIN - 6, ly = by - GO_MARGIN - 6;
+    int lw = cs * bd.cols + 2 * GO_MARGIN + 12, lh = cs * bd.rows + 2 * GO_MARGIN + 12;
+    int pw = (int)(lw * scale + 0.5), ph = (int)(lh * scale + 0.5);
+    unsigned key = goStateKey(cs);
+    if (!goCache || key != goKey || pw != goCacheW || ph != goCacheH) {
+        if (goCache) { DeleteObject(goCache); goCache = NULL; }
+        BITMAPINFO bi;
+        memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = pw * GO_SS;
+        bi.bmiHeader.biHeight = -ph * GO_SS;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        void *big = NULL, *out = NULL;
+        HDC mem = CreateCompatibleDC(NULL);
+        HBITMAP hb = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &big, NULL, 0);
+        if (!hb) { DeleteDC(mem); return; }
+        HGDIOBJ old = SelectObject(mem, hb);
+        SetGraphicsMode(mem, GM_ADVANCED);
+        double s = scale * GO_SS;                 /* toa do logic man hinh -> diem anh cua anh lon */
+        XFORM xf = { (FLOAT)s, 0, 0, (FLOAT)s, (FLOAT)(-lx * s), (FLOAT)(-ly * s) };
+        SetWorldTransform(mem, &xf);
+        RECT all = { lx, ly, lx + lw, ly + lh };
+        SetDCBrushColor(mem, RGB(8, 12, 24));
+        FillRect(mem, &all, (HBRUSH)GetStockObject(DC_BRUSH));
+        HDC keep = dc;
+        dc = mem;
+        goPaint(bx, by, cs);
+        dc = keep;
+        GdiFlush();
+        bi.bmiHeader.biWidth = pw;
+        bi.bmiHeader.biHeight = -ph;
+        goCache = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &out, NULL, 0);
+        if (goCache) {
+            const unsigned char *src = (const unsigned char *)big;
+            unsigned char *dst = (unsigned char *)out;
+            int bwp = pw * GO_SS;
+            for (int y = 0; y < ph; y++)
+                for (int x = 0; x < pw; x++) {
+                    int sum[3] = { 0, 0, 0 };
+                    for (int dy = 0; dy < GO_SS; dy++) {
+                        const unsigned char *p = src + ((size_t)(y * GO_SS + dy) * bwp + (size_t)x * GO_SS) * 4;
+                        for (int dx = 0; dx < GO_SS; dx++, p += 4) { sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2]; }
+                    }
+                    unsigned char *q = dst + ((size_t)y * pw + x) * 4;
+                    q[0] = (unsigned char)(sum[0] / (GO_SS * GO_SS));
+                    q[1] = (unsigned char)(sum[1] / (GO_SS * GO_SS));
+                    q[2] = (unsigned char)(sum[2] / (GO_SS * GO_SS));
+                    q[3] = 255;
+                }
+        }
+        SelectObject(mem, old);
+        DeleteObject(hb);
+        DeleteDC(mem);
+        goKey = key;
+        goCacheW = pw;
+        goCacheH = ph;
+        if (!goCache) return;
+    }
+    HDC src = CreateCompatibleDC(dc);
+    HGDIOBJ old = SelectObject(src, goCache);
+    SetStretchBltMode(dc, COLORONCOLOR);
+    StretchBlt(dc, lx, ly, lw, lh, src, 0, 0, pw, ph, SRCCOPY);
+    SelectObject(src, old);
+    DeleteDC(src);
+}
+
+/* Lop tren: duong thang, nuoc vua danh, quan "bong" o giao diem dang tro, con tro ban phim. */
+static void goOverlay(int bx, int by, int cs) {
+    int x0 = bx + cs / 2, y0 = by + cs / 2, r = cs * 46 / 100;
+    if (bd.winCount > 0) {
+        int on = ((GetTickCount() - overTick) / 300) % 2 == 0;
+        for (int k = 0; k < bd.winCount; k++)
+            ring(x0 + bd.winC[k] * cs, y0 + bd.winR[k] * cs, r + 2, 3, on ? RGB(239, 68, 68) : RGB(250, 204, 21));
+    }
+    int lr, lc;
+    if (boardLastMove(&bd, &lr, &lc)) {
+        int dark = bd.cell[lr][lc] == 1;
+        disc(x0 + lc * cs, y0 + lr * cs, r / 4 + 1, dark ? RGB(248, 113, 113) : RGB(220, 38, 38));
+    }
+    int hr = hoverR >= 0 ? hoverR : curR, hc = hoverR >= 0 ? hoverC : curC;
+    if (!matchOver && !confirmQuit && boardInside(&bd, hr, hc) && bd.cell[hr][hc] == 0) {
+        int cx = x0 + hc * cs, cy = y0 + hr * cs;
+        ring(cx, cy, r - 2, 2, RGB(30, 30, 34));                            /* bong quan den se dat */
+        disc(cx, cy, r / 5, RGB(30, 30, 34));
+    }
+    if (!matchOver && !confirmQuit && hoverR < 0 && boardInside(&bd, curR, curC)) {
+        int cx = x0 + curC * cs, cy = y0 + curR * cs, a = cs / 2 - 2, b = cs / 5;
+        COLORREF k = RGB(37, 99, 235);                                     /* 4 goc vuong quanh giao diem */
+        line(cx - a, cy - a, cx - a + b, cy - a, 3, k); line(cx - a, cy - a, cx - a, cy - a + b, 3, k);
+        line(cx + a, cy - a, cx + a - b, cy - a, 3, k); line(cx + a, cy - a, cx + a, cy - a + b, 3, k);
+        line(cx - a, cy + a, cx - a + b, cy + a, 3, k); line(cx - a, cy + a, cx - a, cy + a - b, 3, k);
+        line(cx + a, cy + a, cx + a - b, cy + a, 3, k); line(cx + a, cy + a, cx + a, cy + a - b, 3, k);
+    }
+}
+
+static void goFreeCache(void) {
+    if (goCache) DeleteObject(goCache);
+    goCache = NULL;
+    goKey = 0;
+}
+
 static void drawBoardArea(void) {
     const Chapter *ch = curCh();
     int style = storyBoard(ch->part)->style;
     int bx, by, cs;
     boardGeom(&bx, &by, &cs);
+    if (style == BOARD_STYLE_WORLD) {             /* ban go quoc te: quan den/trang tai giao diem */
+        goBoard(bx, by, cs);
+        goOverlay(bx, by, cs);
+        return;
+    }
     int bw = cs * bd.cols, bh = cs * bd.rows;
     COLORREF grid, bg;
 
@@ -858,11 +1059,9 @@ static void drawBoardArea(void) {
         grid = RGB(203, 213, 225);
         roundBox(bx - 22, by - 22, bw + 44, bh + 44, 18, RGB(30, 64, 175), RGB(30, 64, 175), 0);
         fill(bx, by, bw, bh, bg);
-    } else {
-        bg = RGB(11, 16, 32);
-        grid = RGB(110, 88, 30);
-        roundBox(bx - 24, by - 24, bw + 48, bh + 48, 18, RGB(201, 162, 39), RGB(201, 162, 39), 0);
-        roundBox(bx - 18, by - 18, bw + 36, bh + 36, 14, RGB(6, 10, 22), RGB(6, 10, 22), 0);
+    } else {                                     /* (khong dung: Phan 4 ve o goBoard) */
+        bg = RGB(248, 250, 252);
+        grid = RGB(203, 213, 225);
         fill(bx, by, bw, bh, bg);
     }
 
@@ -924,7 +1123,12 @@ static void playerPanel(int y, int who, int idx, int active) {
     portraitCard(842, y + 26, 100, 120, who, active || matchOver ? PM_NORMAL : PM_DIM, active ? cc : C_LINE);
     int tx = 960;
     text(tx, y + 20, storyCharName(who), fH2, cc);
-    text(tx, y + 52, idx == 0 ? "X" : "O", fBold, idx == 0 ? RGB(96, 165, 250) : RGB(251, 113, 133));
+    if (storyBoard(curCh()->part)->style == BOARD_STYLE_WORLD) {     /* quan den (nguoi choi) / trang (may) */
+        disc(tx + 8, y + 64, 9, idx == 0 ? RGB(20, 20, 22) : RGB(240, 238, 230));
+        ring(tx + 8, y + 64, 9, 2, idx == 0 ? RGB(148, 163, 184) : RGB(120, 120, 120));
+    } else {
+        text(tx, y + 52, idx == 0 ? "X" : "O", fBold, idx == 0 ? RGB(96, 165, 250) : RGB(251, 113, 133));
+    }
     int moves = 0;
     for (int k = 0; k < bd.moves; k++) if (bd.cell[bd.histR[k]][bd.histC[k]] == (idx == 0 ? 1 : -1)) moves++;
     snprintf(b, sizeof b, tr(S_GUI_MOVES), moves);
@@ -1288,6 +1492,7 @@ void guiStoryRun(void) {
     hwnd = NULL;
     freeFonts();
     avatarFreeCache();
+    goFreeCache();
     /* bo cac thong diep con sot (vd WM_AIDONE) */
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {}
 }

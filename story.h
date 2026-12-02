@@ -47,7 +47,8 @@ typedef struct {
 } Chapter;
 
 /* Moi phan 1 kieu ban co (doi theo boi canh truyen) */
-enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT, BOARD_STYLE_WORLD };
+enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT,
+       BOARD_STYLE_WORLD };     /* ban go quoc te: quan den/trang tai giao diem */
 typedef struct {
     int rows, cols;                 /* so hang x so cot */
     int style;                      /* BOARD_STYLE_... */
