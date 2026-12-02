@@ -106,7 +106,7 @@ static const char *const VI[S_COUNT] = {
 
     [S_TITLE_NAMES] = "ĐẶT TÊN NGƯỜI CHƠI",
     [S_NAMES_HELP] = "Enter để trống hoặc Esc: giữ tên mặc định. Tối đa %d ký tự, gõ được tiếng Việt.",
-    [S_NAME_PROMPT] = "Người chơi %c (mặc định \"%s\"): ",
+    [S_NAME_PROMPT] = "Người chơi %c: ",
     [S_NAME_DONE] = "Người chơi %c: ",
     [S_NAME_OPPONENT] = "Đối thủ       O: ",
     [S_NAME_DUPLICATE] = "Tên bị trùng với người chơi còn lại, hãy nhập tên khác!",
@@ -266,7 +266,7 @@ static const char *const EN[S_COUNT] = {
 
     [S_TITLE_NAMES] = "PLAYER NAMES",
     [S_NAMES_HELP] = "Leave empty + Enter, or Esc: keep the default name. Up to %d characters.",
-    [S_NAME_PROMPT] = "Player %c (default \"%s\"): ",
+    [S_NAME_PROMPT] = "Player %c: ",
     [S_NAME_DONE] = "Player %c: ",
     [S_NAME_OPPONENT] = "Opponent O: ",
     [S_NAME_DUPLICATE] = "That name is already taken by the other player, choose another one!",

@@ -75,7 +75,7 @@ typedef enum {
     /* ---- dat ten ---- */
     S_TITLE_NAMES,
     S_NAMES_HELP,           /* %d */
-    S_NAME_PROMPT,          /* %c %s */
+    S_NAME_PROMPT,          /* %c */
     S_NAME_DONE,            /* %c */
     S_NAME_OPPONENT,
     S_NAME_DUPLICATE,

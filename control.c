@@ -436,7 +436,7 @@ static void askPlayerNames(int level) {
     setColor(7, 0);
     for (int who = 0; who < count; who++) {
         int y = 6 + 2 * who;
-        snprintf(label, sizeof label, tr(S_NAME_PROMPT), marks[who], session.name[who]);
+        snprintf(label, sizeof label, tr(S_NAME_PROMPT), marks[who]);
         for (;;) {
             if (!readText(3, y, label, buf, NAME_LEN, NAME_CHARS, TEXT_NAME)) buf[0] = '\0';   /* Esc = giu ten */
             if (setPlayerName(who, buf) != NAME_DUPLICATE) break;
@@ -627,7 +627,7 @@ static void askStoryName(void) {
     printAt(3, 3, label);
     printAt(3, 4, tr(S_STORY_NAME_HELP));
     setColor(7, 0);
-    snprintf(label, sizeof label, tr(S_NAME_PROMPT), 'X', storyPlayerName());
+    snprintf(label, sizeof label, tr(S_NAME_PROMPT), 'X');
     if (!readText(3, 6, label, buf, NAME_LEN, NAME_CHARS, TEXT_NAME)) buf[0] = '\0';   /* Esc = giu ten */
     storySetPlayerName(buf);
     storySave();
