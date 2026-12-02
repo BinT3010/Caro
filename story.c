@@ -24,12 +24,13 @@ static const StoryText PARTS[STORY_PARTS] = {
 };
 
 /* Phan 1: hoc sinh danh tren giay vo o li 30 hang x 20 cot; cac phan sau la ban 15x15.
- * Phan 4 (giai the gioi): ban go chuan quoc te, quan den / trang dat tai giao diem (15 x 15 giao diem). */
+ * Phan 4 (giai the gioi): ban go chuan quoc te, quan den / trang dat tai giao diem (15 x 15 giao diem),
+ * luat Gomoku chuan: chi DUNG 5 quan lien tiep moi thang, hang 6 quan tro len khong tinh. */
 static const StoryBoard BOARDS[STORY_PARTS] = {
-    { 30, 20, BOARD_STYLE_PAPER,      { "Giấy vở ô li 30 × 20", "Notebook paper 30 × 20" } },
-    { 15, 15, BOARD_STYLE_WOOD,       { "Bàn gỗ câu lạc bộ 15 × 15", "Club wooden board 15 × 15" } },
-    { 15, 15, BOARD_STYLE_TOURNAMENT, { "Bàn thi đấu 15 × 15", "Tournament board 15 × 15" } },
-    { 15, 15, BOARD_STYLE_WORLD,      { "Bàn gỗ chuẩn quốc tế 15 × 15", "International board 15 × 15" } },
+    { 30, 20, BOARD_STYLE_PAPER,      0, { "Giấy vở ô li 30 × 20", "Notebook paper 30 × 20" } },
+    { 15, 15, BOARD_STYLE_WOOD,       0, { "Bàn gỗ câu lạc bộ 15 × 15", "Club wooden board 15 × 15" } },
+    { 15, 15, BOARD_STYLE_TOURNAMENT, 0, { "Bàn thi đấu 15 × 15", "Tournament board 15 × 15" } },
+    { 15, 15, BOARD_STYLE_WORLD,      1, { "Bàn gỗ chuẩn quốc tế 15 × 15", "International board 15 × 15" } },
 };
 
 const StoryBoard *storyBoard(int part) {
@@ -354,6 +355,12 @@ static const Chapter CHAPTERS[STORY_CHAPTERS] = {
     { 3, { "Giải châu Á", "Asian championship" }, CH_KENJI, AI_HARD, TIME_10_MIN, 0,
       { L(NA, "Tokyo. Lần đầu tiên bạn thi đấu ở nước ngoài.",
               "Tokyo. Your first tournament abroad."),
+        L(CH_QUANG, "Nghe kỹ này: giải quốc tế đánh theo luật Gomoku chuẩn. Phải ĐÚNG 5 quân liên tiếp mới thắng, hàng 6 quân trở lên không tính!",
+                    "Listen carefully: international events use standard Gomoku rules. Only EXACTLY five in a row wins - six or more doesn't count!"),
+        L(CH_QUANG, "Bàn cũng khác: bàn gỗ 15 x 15, quân đen trắng đặt ở giao điểm các đường. Đen đi trước, em cầm quân đen.",
+                    "The board is different too: a 15 x 15 wooden board, black and white stones on the intersections. Black moves first - you play black."),
+        L(NA, "Mẹo: nước làm hàng của bạn thành 6 quân không phải nước thắng. Ngược lại, hàng 4 của đối thủ mà nước tiếp theo chỉ thành 6 quân thì không cần chặn.",
+              "Tip: a move that makes your line six long is not a winning move. And an opponent's four that can only become six doesn't need blocking."),
         L(CH_KENJI, "Xin chào. Tôi là Kenji, đến từ Nhật Bản. Rất mong được học hỏi từ bạn.",
                     "Hello. I'm Kenji, from Japan. I look forward to learning from you."),
         L(CH_KENJI, "Ở quê tôi, trò này gọi là Gomoku. Tôi đã chơi nó từ năm lên năm tuổi.",

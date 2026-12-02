@@ -469,13 +469,14 @@ static void drawSelect(void) {
     textBox(ix, 150, 320, 80, storyText(ch->title), fH1, C_TEXT, DT_WORDBREAK);
     text(ix, 236, tr(S_GUI_OPPONENT), fSmall, C_MUTED);
     text(ix, 256, open ? storyCharName(ch->opponent) : "???", fH2, open ? charColor(ch->opponent) : C_DIM);
-    int cy = 300;
+    int cy = 294;
     const StoryBoard *sb = storyBoard(ch->part);
-    chip(ix, cy, storyText(sb->name), pc); cy += 36;
+    chip(ix, cy, storyText(sb->name), pc); cy += 34;
+    if (sb->exactFive) { chip(ix, cy, tr(S_GUI_CHIP_EXACT5), RGB(250, 204, 21)); cy += 34; }
     snprintf(b, sizeof b, tr(S_GUI_CHIP_LEVEL), levelName(ch->aiLevel));
-    chip(ix, cy, b, pc); cy += 36;
+    chip(ix, cy, b, pc); cy += 34;
     snprintf(b, sizeof b, tr(S_GUI_CHIP_TIME), ch->timeLimit / 60);
-    chip(ix, cy, b, pc); cy += 36;
+    chip(ix, cy, b, pc); cy += 34;
     chip(ix, cy, tr(ch->allowUndo ? S_GUI_CHIP_UNDO_YES : S_GUI_CHIP_UNDO_NO), pc);
 
     /* trich loi thoai / khoa */
@@ -619,7 +620,9 @@ static void drawDialog(void) {
 
     /* giua: VS truoc tran / ket qua sau tran */
     if (dlgMode == DLG_INTRO) {
-        roundBox(470, 168, 260, 150, 24, RGB(15, 23, 42), RGB(15, 23, 42), 0);
+        int exact5 = storyBoard(ch->part)->exactFive;
+        roundBox(450, 168, 300, exact5 ? 172 : 150, 24, RGB(15, 23, 42), RGB(15, 23, 42), 0);
+        if (exact5) textC(600, 310, tr(S_GUI_CHIP_EXACT5), fSmall, RGB(250, 204, 21));
         drawVS(600, 164);
         snprintf(b, sizeof b, tr(S_STORY_MATCH_INFO), levelName(ch->aiLevel), ch->timeLimit / 60);
         textC(600, 266, b, fSmall, C_MUTED);
@@ -654,7 +657,7 @@ static void drawDialog(void) {
     text(bx + 36, by + bh - 34, b, fSmall, C_DIM);
 
     if (!dlgDone) {
-        button(bx + bw - 150, by + 14, 130, 36, tr(S_GUI_SKIP), BTN_SKIP, C_MUTED, 0, 1);
+        button(bx + bw - 158, by - 20, 130, 38, tr(S_GUI_SKIP), BTN_SKIP, C_MUTED, 0, 1);   /* tren vien khung, khong de len chu */
         if (dlgLineComplete() && (GetTickCount() / 400) % 2) {
             POINT pt[3] = { { bx + bw - 44, by + bh - 34 }, { bx + bw - 28, by + bh - 34 }, { bx + bw - 36, by + bh - 24 } };
             SetDCBrushColor(dc, RGB(250, 204, 21));
@@ -691,7 +694,7 @@ static DWORD WINAPI aiWorker(LPVOID param) {
     LONG token = (LONG)(LONG_PTR)param;
     DWORD t0 = GetTickCount();
     int r = -1, c = -1;
-    aiChooseMoveGrid(aiJobLevel, -1, &job->cell[0][0], job->rows, job->cols, BOARD_MAX_COLS, &r, &c);
+    aiChooseMoveGrid(aiJobLevel, -1, &job->cell[0][0], job->rows, job->cols, BOARD_MAX_COLS, job->exactFive, &r, &c);
     DWORD used = GetTickCount() - t0;
     if (used < AI_MIN_MS) Sleep(AI_MIN_MS - used);
     PostMessageW(hwnd, WM_AIDONE, (WPARAM)(r * 256 + c), (LPARAM)token);
@@ -728,6 +731,7 @@ static void startMatch(void) {
     InterlockedIncrement(&aiToken);              /* bo ket qua may cu (neu con) */
     waitAi();
     boardInit(&bd, sb->rows, sb->cols);
+    bd.exactFive = sb->exactFive;                 /* Phan 4: luat Gomoku chuan (dung 5 quan) */
     curR = sb->rows / 2;
     curC = sb->cols / 2;
     leftMs[0] = leftMs[1] = (long)ch->timeLimit * 1000L;
@@ -754,6 +758,7 @@ static void finishMatch(int res, int timeout) {
 
 static void afterMove(int res, int mark) {
     if (res != RES_NONE) { finishMatch(res, 0); return; }
+    if (bd.lastOverline && mark == 1) showToast(tr(S_GUI_OVERLINE));   /* 6 quan tro len: khong tinh */
     soundPlay(mark == 1 ? SND_PLACE_X : SND_PLACE_O);
     if (bd.turn == -1) startAi();
 }
@@ -1192,7 +1197,8 @@ static void drawMatch(void) {
             textC(992, 624, tr(S_GUI_CLICK_CONTINUE), fSmall, C_MUTED);
         }
     } else {
-        textC(992, 626, tr(S_GUI_HINT_MATCH), fSmall, C_MUTED);
+        if (bd.exactFive) textC(992, 626, tr(S_GUI_RULE_EXACT5), fSmall, RGB(250, 204, 21));
+        else textC(992, 626, tr(S_GUI_HINT_MATCH), fSmall, C_MUTED);
         int bw = ch->allowUndo ? 168 : 352;
         if (ch->allowUndo) button(816, 566, 168, 50, tr(S_GUI_UNDO), BTN_UNDO, RGB(96, 165, 250), 0, !aiBusy && bd.moves > 0);
         button(ch->allowUndo ? 1000 : 816, 566, bw, 50, tr(S_GUI_GIVE_UP), BTN_GIVEUP, C_LOSE, 0, 1);

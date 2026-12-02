@@ -16,11 +16,13 @@ typedef struct {
     int turn;                                          /* quan sap danh */
     int moves;                                         /* so quan tren ban */
     short histR[BOARD_MAX_CELLS], histC[BOARD_MAX_CELLS];
+    int exactFive;                                     /* 1: luat Gomoku chuan - chi DUNG 5 quan moi thang */
+    int lastOverline;                                  /* nuoc vua danh tao hang >= 6 (khong thang theo luat dung 5) */
     int winCount;                                      /* > 0: so o cua duong thang */
     short winR[BOARD_MAX_ROWS + BOARD_MAX_COLS], winC[BOARD_MAX_ROWS + BOARD_MAX_COLS];
 } Board;
 
-void boardInit(Board *b, int rows, int cols);       /* ban trong, X di truoc (kich thuoc bi gioi han 5..MAX) */
+void boardInit(Board *b, int rows, int cols);       /* ban trong, X di truoc, luat tu do (5 quan tro len thang) */
 int  boardInside(const Board *b, int r, int c);
 /* Danh quan b->turn tai (r, c). Tra ve RES_NONE neu van tiep tuc (da doi luot),
  * RES_X_WIN / RES_O_WIN / RES_DRAW neu van ket thuc, -99 neu o khong hop le. */

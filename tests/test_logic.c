@@ -933,17 +933,62 @@ static void testAnyBoard(void) {
     int okBlock = 1;
     for (int level = AI_EASY; level <= AI_HARD; level++) {
         r = c = -1;
-        if (!aiChooseMoveGrid(level, -1, &g[0][0], 30, 20, AI_MAX_COLS, &r, &c)
+        if (!aiChooseMoveGrid(level, -1, &g[0][0], 30, 20, AI_MAX_COLS, 0, &r, &c)
             || !(r == 29 && (c == 14 || c == 19))) okBlock = 0;
     }
     CHECK(okBlock);
     for (int k = 10; k <= 13; k++) g[k][0] = -1;                        /* O co 4 quan o cot 0 */
     r = c = -1;
-    CHECK(aiChooseMoveGrid(AI_MEDIUM, -1, &g[0][0], 30, 20, AI_MAX_COLS, &r, &c) && c == 0 && (r == 9 || r == 14));
-    CHECK(aiChooseMoveGrid(AI_EASY, -1, &g[0][0], 31, 20, AI_MAX_COLS, &r, &c) == 0);   /* qua lon */
+    CHECK(aiChooseMoveGrid(AI_MEDIUM, -1, &g[0][0], 30, 20, AI_MAX_COLS, 0, &r, &c) && c == 0 && (r == 9 || r == 14));
+    CHECK(aiChooseMoveGrid(AI_EASY, -1, &g[0][0], 31, 20, AI_MAX_COLS, 0, &r, &c) == 0);   /* qua lon */
     /* ban trong: may danh gan giua ban */
     memset(g, 0, sizeof g);
-    CHECK(aiChooseMoveGrid(AI_HARD, -1, &g[0][0], 30, 20, AI_MAX_COLS, &r, &c) && r == 15 && c == 10);
+    CHECK(aiChooseMoveGrid(AI_HARD, -1, &g[0][0], 30, 20, AI_MAX_COLS, 0, &r, &c) && r == 15 && c == 10);
+    /* ---- luat Gomoku chuan (Phan 4): chi DUNG 5 quan moi thang ---- */
+    CHECK(storyBoard(3)->exactFive == 1 && storyBoard(0)->exactFive == 0 && storyBoard(1)->exactFive == 0
+          && storyBoard(2)->exactFive == 0);
+    /* hang 6 quan: luat tu do thang, luat dung 5 khong thang (bao lastOverline) */
+    static const int six[][2] = { {7,0},{0,0}, {7,1},{0,2}, {7,2},{0,4}, {7,4},{0,6}, {7,5},{0,8}, {7,3} };
+    boardInit(&b, 15, 15);
+    CHECK(playSeq(&b, six, 11) == RES_X_WIN && b.winCount == 6);
+    boardInit(&b, 15, 15);
+    b.exactFive = 1;
+    CHECK(playSeq(&b, six, 11) == RES_NONE && b.lastOverline && b.winCount == 0 && b.turn == -1);
+    /* dung 5 quan (dau con lai bi chan / trong) van thang; nuoc khong tao hang 6 thi lastOverline = 0 */
+    boardInit(&b, 15, 15);
+    b.exactFive = 1;
+    static const int five[][2] = { {7,0},{7,5}, {7,1},{0,0}, {7,2},{0,2}, {7,3},{0,4}, {7,4} };
+    CHECK(playSeq(&b, five, 9) == RES_X_WIN && b.winCount == 5 && !b.lastOverline);
+    /* hang 6 o huong nay nhung dung 5 o huong khac -> van thang */
+    boardInit(&b, 15, 15);
+    b.exactFive = 1;
+    static const int mix5[][2] = { {7,2},{0,0}, {7,3},{0,2}, {7,5},{0,4}, {7,6},{0,6}, {7,7},{0,8},
+                                   {3,4},{1,1}, {4,4},{1,3}, {5,4},{1,5}, {6,4},{14,14}, {7,4} };
+    CHECK(playSeq(&b, mix5, 19) == RES_X_WIN && b.winCount == 5 && b.winC[0] == 4 && b.winC[4] == 4);
+
+    /* may theo luat dung 5: tu thang bang o tao DUNG 5, khong chon o tao hang 6 */
+    memset(g, 0, sizeof g);
+    g[5][0] = g[5][2] = g[5][3] = g[5][4] = g[5][5] = -1;     /* O: (5,1) -> 6 quan, (5,6) -> dung 5 */
+    g[10][10] = g[11][11] = 1;
+    r = c = -1;
+    CHECK(aiChooseMoveGrid(AI_MEDIUM, -1, &g[0][0], 15, 15, AI_MAX_COLS, 0, &r, &c) && r == 5 && c == 1);   /* tu do: o dau tien */
+    int exactOk = 1;
+    for (int level = AI_EASY; level <= AI_HARD; level++) {
+        r = c = -1;
+        if (!aiChooseMoveGrid(level, -1, &g[0][0], 15, 15, AI_MAX_COLS, 1, &r, &c) || r != 5 || c != 6) exactOk = 0;
+    }
+    CHECK(exactOk);
+    /* may chan dung cho X thang that (o tao dung 5), khong phi nuoc vao o chi tao hang 6 */
+    memset(g, 0, sizeof g);
+    g[8][0] = g[8][2] = g[8][3] = g[8][4] = g[8][5] = 1;      /* X: (8,1) -> 6 quan, (8,6) -> dung 5 */
+    g[2][12] = g[3][12] = -1;
+    exactOk = 1;
+    for (int level = AI_EASY; level <= AI_HARD; level++) {
+        r = c = -1;
+        if (!aiChooseMoveGrid(level, -1, &g[0][0], 15, 15, AI_MAX_COLS, 1, &r, &c) || r != 8 || c != 6) exactOk = 0;
+    }
+    CHECK(exactOk);
+
     /* sau khi dung ban 30x20, che do console (12x12) van dung kich thuoc cu */
     resetData();
     currX = 6; currY = 6; turn = 1; checkLegalEnter(1);

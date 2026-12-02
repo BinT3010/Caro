@@ -15,8 +15,10 @@ int boardInside(const Board *b, int r, int c) {
     return r >= 0 && r < b->rows && c >= 0 && c < b->cols;
 }
 
-/* Quan p vua danh tai (r, c) co tao >= WIN_LEN quan lien tiep? Ghi lai duong thang. */
+/* Quan p vua danh tai (r, c) co tao hang thang? Luat tu do: >= WIN_LEN quan; luat dung 5:
+ * dung WIN_LEN quan (hang dai hon chi ghi nhan vao lastOverline). Ghi lai duong thang. */
 static int findWin(Board *b, int r, int c, int p) {
+    b->lastOverline = 0;
     for (int d = 0; d < 4; d++) {
         int r0 = r, c0 = c;
         while (boardInside(b, r0 - DR[d], c0 - DC[d]) && b->cell[r0 - DR[d]][c0 - DC[d]] == p) {
@@ -29,6 +31,7 @@ static int findWin(Board *b, int r, int c, int p) {
             b->winC[n] = (short)cc;
             n++;
         }
+        if (b->exactFive && n > WIN_LEN) { b->lastOverline = 1; continue; }
         if (n >= WIN_LEN) { b->winCount = n; return 1; }
     }
     b->winCount = 0;

@@ -12,7 +12,7 @@
 
 #define STORY_CHAPTERS 20
 #define STORY_PARTS 4
-#define STORY_INTRO_LINES 6         /* toi da so cau thoai truoc tran */
+#define STORY_INTRO_LINES 7         /* toi da so cau thoai truoc tran */
 #define STORY_WIN_LINES 3           /* ... sau khi thang */
 #define STORY_LOSE_LINES 2          /* ... sau khi thua */
 #define STORY_TEXT_W 80             /* do rong 1 dong chu trong khung thoai */
@@ -52,6 +52,7 @@ enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT,
 typedef struct {
     int rows, cols;                 /* so hang x so cot */
     int style;                      /* BOARD_STYLE_... */
+    int exactFive;                  /* 1: luat Gomoku chuan - chi dung 5 quan moi thang */
     StoryText name;
 } StoryBoard;
 const StoryBoard *storyBoard(int part);   /* part ngoai 0..3 -> ban cua phan 1 */

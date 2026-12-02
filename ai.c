@@ -28,6 +28,8 @@ const char *aiModeText(int level) {
  * voi cot truyen - vd giay vo 30x20). */
 #define CAND_MAX (AI_MAX_ROWS * AI_MAX_COLS)
 static int R = BOARD_SIZE, C = BOARD_SIZE;
+/* Luat Gomoku chuan (cot truyen Phan 4): chi DUNG 5 quan moi thang, hang >= 6 khong tinh. */
+static int exact;
 
 static const int DR[4] = { 0, 1, 1, 1 };   /* ngang, doc, cheo \, cheo / */
 static const int DC[4] = { 1, 0, 1, -1 };
@@ -49,9 +51,17 @@ static int makesFive(int r, int c, int p) {
         int cnt = 1;
         for (int rr = r + DR[d], cc = c + DC[d]; inside(rr, cc) && b[rr][cc] == p; rr += DR[d], cc += DC[d]) cnt++;
         for (int rr = r - DR[d], cc = c - DC[d]; inside(rr, cc) && b[rr][cc] == p; rr -= DR[d], cc -= DC[d]) cnt++;
-        if (cnt >= WIN_LEN) return 1;
+        if (exact ? cnt == WIN_LEN : cnt >= WIN_LEN) return 1;
     }
     return 0;
+}
+
+/* Luat dung 5: cua so 5 o (sr,sc)..(er,ec) ma ngay truoc / ngay sau co quan p thi lap day
+ * se thanh hang >= 6 -> khong dung de thang duoc. */
+static int overlineWindow(int sr, int sc, int er, int ec, int d, int p) {
+    if (!exact) return 0;
+    int br = sr - DR[d], bc = sc - DC[d], ar = er + DR[d], ac = ec + DC[d];
+    return (inside(br, bc) && b[br][bc] == p) || (inside(ar, ac) && b[ar][ac] == p);
 }
 
 /* So o trong ma p danh vao la thang ngay ("so cho thang"). >= 2 la doi thu khong chan kip. */
@@ -112,7 +122,7 @@ static long lineScore(int r, int c, int p) {
                 if (v == -p) { blocked = 1; break; }
                 if (v == p) cnt++;
             }
-            if (!blocked) s += T[cnt > WIN_LEN ? WIN_LEN : cnt];
+            if (!blocked && !overlineWindow(sr, sc, er, ec, d, p)) s += T[cnt > WIN_LEN ? WIN_LEN : cnt];
         }
     }
     return s;
@@ -166,8 +176,8 @@ static long evalBoard(int p) {
                     if (v == p) mine++;
                     else if (v == -p) theirs++;
                 }
-                if (mine && !theirs) s += MINE[mine];
-                else if (theirs && !mine) s -= THEIRS[theirs];
+                if (mine && !theirs && !overlineWindow(r, c, er, ec, d, p)) s += MINE[mine];
+                else if (theirs && !mine && !overlineWindow(r, c, er, ec, d, -p)) s -= THEIRS[theirs];
             }
     return s;
 }
@@ -288,12 +298,14 @@ static int chooseOnCopy(int level, int me, int *row, int *col) {
 
 int aiChooseMove(int level, int me, int *row, int *col) {
     copyBoard();
+    exact = 0;
     return chooseOnCopy(level, me, row, col);
 }
 
 int aiChooseMoveGrid(int level, int me, const signed char *cells, int rows, int cols, int stride,
-                     int *row, int *col) {
+                     int exactFive, int *row, int *col) {
     if (rows < 1 || cols < 1 || rows > AI_MAX_ROWS || cols > AI_MAX_COLS) return 0;
+    exact = exactFive != 0;
     R = rows;
     C = cols;
     for (int i = 0; i < R; i++)
