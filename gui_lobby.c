@@ -40,10 +40,10 @@
 /* bo cuc (toa do pixel ao) */
 #define PANEL_W 140
 #define PANEL_X ((VW - PANEL_W) / 2)  /* bang menu giua, ngay duoi chu CARO */
-#define PANEL_Y 106
-#define ITEM_Y0 (PANEL_Y + labHalf + 4)
+#define PANEL_Y 104
+#define ITEM_Y0 (PANEL_Y + labHalf + 2)
 #define ITEM_H itemH                 /* chieu cao thanh chon = chu cao nhat + le tren duoi (do tu font) */
-#define ITEM_STEP (itemH + 1)
+#define ITEM_STEP (itemH + 4)
 #define TITLE_CX (VW / 2)            /* chu CARO giua cua so */
 #define TITLE_Y 48                   /* phia tren chua cho con rong nam tren chu "RO" */
 #define TCELL 3                      /* chu CARO: moi o cua mau chu = TCELL x TCELL diem */
@@ -175,7 +175,11 @@ static unsigned hash2(int x, int y) { unsigned h = (unsigned)x * 374761393u + (u
 /* chon 1 trong 2 mau theo ti le t bang dither Bayer -> chuyen mau thanh cac o ca ro nhu game 16-bit */
 static unsigned dith(int x, int y, unsigned a, unsigned b, double t) { return (t * 16 > BAYER[y & 3][x & 3] + 0.5) ? b : a; }
 
-static void bgSet(int x, int y, unsigned c) { if (x >= 0 && y >= 0 && x < VW && y < VH) bg[y * VW + x] = c; }
+static unsigned char castleMask[VH][VW];       /* diem thuoc than lau dai (may lop sau di phia sau lau dai) */
+static int markCastle;
+static void bgSet(int x, int y, unsigned c) {
+    if (x >= 0 && y >= 0 && x < VW && y < VH) { bg[y * VW + x] = c; if (markCastle) castleMask[y][x] = 1; }
+}
 static unsigned bgGet(int x, int y) { return (x >= 0 && y >= 0 && x < VW && y < VH) ? bg[y * VW + x] : 0; }
 static void bgRect(int x, int y, int w, int h, unsigned c) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) bgSet(i, j, c); }
 
@@ -184,18 +188,21 @@ static void bgRect(int x, int y, int w, int h, unsigned c) { for (int j = y; j <
 #define MOON_R 15
 
 /* ---- lau dai ma: da den lanh, mep trai bac nhat duoi trang, thap nghieng, thap gay, chop nhon ---- */
-#define CW RGBX(26, 22, 38)                      /* da tuong */
-#define CW_RIM RGBX(82, 86, 110)                 /* mep sang lanh (anh trang) */
-#define CW_DK RGBX(14, 12, 22)
+#define CW RGBX(18, 15, 28)                      /* da tuong (toi) */
+#define CW_RIM RGBX(64, 66, 88)                  /* mep sang lanh (anh trang) */
+#define CW_DK RGBX(8, 7, 14)
 static void bgWall(int x, int y, int w, int h) {
     for (int j = y; j < y + h; j++)
         for (int i = x; i < x + w; i++) {
             unsigned c = CW;
+            double u = (i - x) / (double)(w - 1);
             if (i == x) c = CW_RIM;
-            else if (i == x + 1) c = RGBX(46, 44, 64);
-            else if (i >= x + w - 2) c = CW_DK;
-            else if ((j - y) % 4 == 3 && ((i + ((j - y) / 4) * 2) % 5) != 0) c = RGBX(20, 17, 30);   /* hang gach */
-            else if (hash2(i, j) % 23 == 0) c = RGBX(34, 40, 42);                                   /* reu xanh xam */
+            else if (i == x + 1) c = RGBX(36, 34, 52);
+            else if (u > 0.45) c = dith(i, j, CW, CW_DK, (u - 0.45) / 0.3);                         /* nua phai chim trong bong */
+            if (c == CW && (j - y) % 4 == 3 && ((i + ((j - y) / 4) * 2) % 5) != 0) c = RGBX(13, 11, 21);   /* hang gach */
+            else if (c == CW && hash2(i, j) % 23 == 0) c = RGBX(26, 32, 32);                         /* reu xanh xam */
+            double dk = (j - 120) / 76.0;                                                            /* cang xuong chan cang toi */
+            if (dk > 0) c = dith(i, j, c, mixx(c, RGBX(0, 0, 0), 0.6), dk);
             bgSet(i, j, c);
         }
 }
@@ -236,12 +243,23 @@ static void bgDeadTree(int x, int base, int hgt, int dir) {
     }
 }
 
+/* quang toi bao quanh lau dai (khi u am) + bong do xuong vach da ben phai */
+static void bgCastleAura(void) {
+    for (int y = 50; y < 200; y++)
+        for (int x = 266; x < VW; x++) {
+            double dx = (x - 338) / 70.0, dy = (y - 140) / 80.0, d = dx * dx + dy * dy;
+            if (d < 1) bgSet(x, y, mixx(bgGet(x, y), RGBX(4, 2, 8), 0.45 * (1 - d)));
+        }
+}
+
 static void bgCastle(void) {
     int base = 196;
+    bgCastleAura();
     for (int x = 268; x < VW; x++) {                      /* vach da gồ ghe */
         int t = 182 + (x - 338) * (x - 338) / 170 + (int)(hash2(x / 3, 5) % 3);
         for (int y = t; y < VH; y++) bgSet(x, y, y < t + 1 ? RGBX(46, 44, 62) : RGBX(12, 10, 20));
     }
+    markCastle = 1;
     bgWall(312, 158, 54, base - 158);  bgBattlement(312, 158, 54);        /* tuong chinh */
     bgWall(300, 124, 12, base - 124);  bgSpire(300, 124, 12, 22, 3);      /* thap trai cao, chop nghieng */
     bgWall(364, 148, 13, base - 148);  bgBroken(364, 148, 13);            /* thap phai gay dinh */
@@ -262,6 +280,11 @@ static void bgCastle(void) {
             if (y > base - 5) c = dith(x, y, c, RGBX(40, 90, 70), (y - (base - 5)) / 5.0);
             bgSet(x, y, c);
         }
+    markCastle = 0;
+    /* bong lau dai do xeo xuong vach da (trang o ben trai) */
+    for (int y = 184; y < 206; y++)
+        for (int x = 360; x < VW; x++)
+            if (x - 360 < (y - 180) * 2 + 18 && (BAYER[y & 3][x & 3] & 1) == 0) bgSet(x, y, mixx(bgGet(x, y), RGBX(0, 0, 0), 0.5));
     /* cay chet tren vach da */
     bgDeadTree(282, 190, 20, -1);
     bgDeadTree(390, 192, 14, 1);
@@ -435,10 +458,66 @@ static void buildShadows(void) {
         }
 }
 
-#define N_SHADOW 5
+/* May troi: lop sau (day, sau rong) va lop truoc (mong, che bot rong) -> rong nhu bay luon trong may. */
+#define N_PUFF 20
+static struct { double x; int y, w, h, layer; unsigned seed; } puff[N_PUFF];
+
+static void buildClouds(void) {
+    for (int i = 0; i < N_PUFF; i++) {
+        unsigned h = hash2(i, 401);
+        int front = i >= 13;
+        puff[i].layer = front;
+        puff[i].x = (double)(h % (VW + 80)) - 40;
+        puff[i].y = front ? 98 + (int)((h >> 9) % 30) : 76 + (int)((h >> 9) % 44);
+        puff[i].w = front ? 20 + (int)((h >> 14) % 18) : 14 + (int)((h >> 14) % 20);
+        puff[i].h = front ? 3 + (int)((h >> 20) % 2) : 4 + (int)((h >> 20) % 4);
+        puff[i].seed = h;
+    }
+}
+
+static void tickClouds(void) {
+    for (int i = 0; i < N_PUFF; i++) {
+        puff[i].x += puff[i].layer ? 0.11 : 0.05;
+        if (puff[i].x - puff[i].w - 8 > VW) puff[i].x = -puff[i].w - 8;
+    }
+}
+
+/* Diem (x, y) co nam trong cum may i khong: hop cua 5 vong tron (nong may u nan) + day phang. */
+static int cloudIn(int i, int x, int y) {
+    int cx = (int)puff[i].x, cy = puff[i].y, w = puff[i].w, hh = puff[i].h;
+    if (y > cy + hh / 2) return 0;
+    for (int k = 0; k < 5; k++) {
+        unsigned hk = hash2((int)puff[i].seed % 9973, k);
+        double ox = cx + (k - 2) * w * 0.38, r = hh * (0.75 + (hk % 60) / 100.0) * (k == 2 ? 1.35 : 1.0);
+        double rx = r * 1.9;                                   /* vong det ngang */
+        double dx = (x - ox) / rx, dy = (y - (cy - (k == 2 ? hh * 0.3 : 0))) / r;
+        if (dx * dx + dy * dy <= 1) return 1;
+    }
+    return 0;
+}
+
+static void drawClouds(int layer) {
+    for (int i = 0; i < N_PUFF; i++) {
+        if (puff[i].layer != layer) continue;
+        int cx = (int)puff[i].x, cy = puff[i].y, w = puff[i].w, hh = puff[i].h;
+        for (int y = cy - hh * 3; y <= cy + hh; y++)
+            for (int x = cx - w * 2; x <= cx + w * 2; x++) {
+                if (!cloudIn(i, x, y)) continue;
+                if (!layer && x >= 0 && y >= 0 && x < VW && y < VH && castleMask[y][x]) continue;   /* lau dai dung truoc may sau */
+                if (layer && ((x + y) & 1)) continue;          /* may truoc: luoi ca ro 50% (trong suot kieu game cu) */
+                unsigned c;
+                if (!cloudIn(i, x - 1, y - 2) || !cloudIn(i, x, y - 1)) c = layer ? RGBX(112, 106, 132) : RGBX(92, 82, 112);   /* nong may duoc trang chieu */
+                else if (!cloudIn(i, x, y + 2)) c = layer ? RGBX(58, 30, 46) : RGBX(50, 24, 40);                              /* day may an do chan troi */
+                else c = layer ? RGBX(66, 56, 82) : RGBX(48, 38, 62);
+                pset(x, y, c);
+            }
+    }
+}
+
+#define N_SHADOW 6
 static struct { double x, y, vx, ph, fr; int size; } shd[N_SHADOW] = {
-    { 40, 112, 0.16, 0.0, 0, 0 }, { 300, 104, -0.12, 1.3, 3, 0 }, { 90, 96, 0.22, 2.1, 5, 1 },
-    { 360, 122, -0.20, 0.7, 2, 1 }, { 20, 80, 0.30, 3.3, 6, 2 },
+    { 40, 112, 0.16, 0.0, 0, 0 }, { 300, 100, -0.12, 1.3, 3, 0 }, { 90, 92, 0.22, 2.1, 5, 1 },
+    { 360, 120, -0.20, 0.7, 2, 1 }, { 20, 80, 0.30, 3.3, 6, 2 }, { 220, 126, -0.09, 4.0, 1, 0 },
 };
 
 static void tickShadows(void) {
@@ -701,10 +780,10 @@ static void drawMenu(void) {
             if (b > b0) b0 = b;
         }
         itemTop = t0;
-        itemH = b0 - t0 + 3;
+        itemH = b0 - t0 + 1;                       /* chieu cao chu; thanh vang = ITEM_STEP (them le 2 diem moi ben) */
         measuredLang = (int)settings.lang;
     }
-    int h = (ITEM_Y0 - PANEL_Y) + menuN * ITEM_STEP + 4;
+    int h = (ITEM_Y0 - PANEL_Y) + menuN * ITEM_STEP + 3;
     pixelFrame(PANEL_X, PANEL_Y, PANEL_W, h, gold, goldD);
     int tw = textWidth(title, fText) + 12, tx = PANEL_X + (PANEL_W - tw) / 2;
     int ty = PANEL_Y - (labTop + labBot) / 2;              /* chu nam giua, ngay tren vien */
@@ -720,16 +799,18 @@ static void drawMenu(void) {
             int on = i == sel;
             if (on != pass) continue;
             int x = PANEL_X + 8, y = ITEM_Y0 + i * ITEM_STEP, w = PANEL_W - 16;
-            if (on) {
-                for (int j = 0; j < ITEM_H; j++) hline(x, x + w - 1, y + j, mixx(RGBX(255, 224, 120), RGBX(210, 134, 40), j / (double)ITEM_H));
-                hline(x, x + w - 1, y, RGBX(255, 246, 200));
-                hline(x, x + w - 1, y + ITEM_H - 1, RGBX(170, 100, 28));
+            if (on) {                                  /* thanh vang cao ca hang: chu nam tron ben trong, khong cham mep */
+                int bh = ITEM_STEP - 1;
+                for (int j = 0; j < bh; j++) hline(x, x + w - 1, y + j, mixx(RGBX(255, 236, 150), RGBX(238, 178, 70), j / (double)bh));
+                hline(x + 1, x + w - 2, y, RGBX(255, 250, 220));
+                hline(x + 1, x + w - 2, y + bh - 1, RGBX(176, 108, 30));
+                vline(x, y + 1, y + bh - 2, RGBX(200, 136, 44)); vline(x + w - 1, y + 1, y + bh - 2, RGBX(176, 108, 30));
             }
             unsigned tc = on ? RGBX(40, 14, 6) : (i == menuN - 1 ? RGBX(236, 150, 140) : RGBX(244, 232, 208));
             int dx = i < 16 ? (int)(slide[i] + 0.5) : 0;
-            if (on && dx > 4) miniSword(x + 2 - (SLIDE - dx), y + ITEM_H / 2);   /* kiem truot vao cung chu */
-            ptext(x + 6 + dx, y + 1 - itemTop, menuItems[i], fText, tc, RGBX(8, 6, 12), !on);
-            addHit(x, y - 1, w, ITEM_STEP, i);              /* ca khe giua 2 hang cung bam duoc */
+            if (on && dx > 4) miniSword(x + 2 - (SLIDE - dx), y + (ITEM_STEP - 1) / 2);   /* kiem truot vao cung chu */
+            ptext(x + 6 + dx, y + 2 - itemTop, menuItems[i], fText, tc, RGBX(8, 6, 12), !on);
+            addHit(x, y, w, ITEM_STEP, i);
         }
 }
 
@@ -764,7 +845,9 @@ static void drawEmbers(void) {
 static void drawFrame(void) {
     if (bg) memcpy(fbPix, bg, sizeof(unsigned) * VW * VH);
     hitCount = 0;
-    drawShadows();
+    drawClouds(0);                                /* may sau */
+    drawShadows();                                /* rong bay trong may */
+    drawClouds(1);                                /* may mong phia truoc che bot rong */
     drawCastleLife();
     drawEmbers();
     drawTitle();
@@ -833,6 +916,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             tickEmbers();
             tickMenu();
             tickShadows();
+            tickClouds();
             InvalidateRect(h, NULL, FALSE);
             return 0;
         case WM_SIZE:
@@ -910,6 +994,7 @@ static void setupCanvas(void) {
     buildBackground();
     buildTitleMask();
     buildShadows();
+    buildClouds();
 }
 
 static void createWindow(void) {
