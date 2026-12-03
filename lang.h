@@ -83,7 +83,9 @@ typedef enum {
     S_DEFAULT_PLAYER1, S_DEFAULT_PLAYER2,
     /* ---- sanh cho (man hinh chinh) ---- */
     S_LOBBY_TITLE,          /* tieu de the menu */
-    S_LOBBY_TAGLINE,        /* dong gioi thieu duoi logo (phai chua "C A R O") */
+    S_LOBBY_SUBTITLE,       /* dong gioi thieu duoi logo */
+    S_LOBBY_HINT,           /* huong dan chuot / phim */
+    S_LOBBY_WINDOW_TITLE,
     S_LOBBY_RECORD,         /* tieu de the thanh tich */
     S_LOBBY_TOTAL,          /* %d */
     S_LOBBY_SCORE,          /* %d %d %d: X thang, O thang, hoa */

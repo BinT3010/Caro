@@ -5,7 +5,7 @@ Viet bang **C thuan (C99)**, mo hinh Model - View - Control, chay tren Windows c
 ## Cach bien dich va chay
 
 **Quan trong:** phai chay trong cua so console that (cmd / Windows Terminal / PowerShell), khong chay trong o "Debug Console" cua VS Code.
-Chuong trinh can lien ket thu vien `winmm` (am thanh).
+Chuong trinh can lien ket thu vien `winmm` (am thanh) va `gdi32` (cua so sanh cho do hoa).
 
 `caro.exe` **khong** nam trong repo (da khai bao trong `.gitignore`), moi thanh vien tu bien dich tren may minh.
 
@@ -99,7 +99,7 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 | Them | Gioi han thoi gian 5/10/15 phut moi ben (kieu co vua), het gio la thua | `model.c` (turnClock...), `control.c` (timeMenu, readKey), `view.c` (drawTime) |
 | Them | Toan bo giao dien bang **tieng Viet co dau**; ten nguoi choi go duoc tieng Viet (toi da 20 ky tu), luu dung vao file luu / lich su / cai dat (UTF-8) | `view.c` (printText), `utf8.c`, `control.c` (readText), `storage.c` (sanitizeName) |
 | Them | Chon ngon ngu **Tieng Viet / English** trong Cai dat (Enter hoac A/D), doi ngay, luu vao `caro_settings.cfg` (`lang=vi` / `lang=en`). Ten mac dinh ("Người chơi 1" <-> "Player 1") doi theo ngon ngu | `lang.c` (tr), `storage.c` (settingsSetLanguage), `control.c` (toggleLanguage) |
-| Them | **Sanh cho** (man hinh chinh) chu de **fantasy (kiem si va rong)**: tranh tieu de pixel art (chu CARO vang kim, thanh kiem dam xuyen ngang qua chu, rong do nam tren chu "RO" o goc tren ben phai; ve bang ky tu nua o, tao tu `tools/lobby_art.py`), the menu (thanh chon vang kim + icon), the **Thanh tich** (ban co mini, ten 2 nguoi choi, tong so van, X/O thang/hoa, van gan nhat lay tu lich su) va dong trang thai am thanh/ngon ngu. Menu "Van moi" / "Thoi gian" dung chung kieu khung + thanh chon | `view.c` (drawLobbyScreen, drawLobbyMenu, drawMenu), `control.c` (runLobby), `lang.c` (S_LOBBY_*) |
+| Them | **Sanh cho do hoa** chu de fantasy (kiem si va rong): cua so Win32 + GDI rieng voi canh nen dem (trang co quang sang, sao, nui, lau dai, suong, tan lua bay), logo CARO vang kim co thanh kiem dam xuyen (luoi kiem luon ra sau chu A va O) va rong do nam tren chu "RO"; the Sanh cho (nut bam chuot/phim) va the Thanh tich (ban co mini, so van, van gan nhat). Thiet ke 1280x720, tu co gian va luon nam giua khi phong to / keo gian cua so; canh + logo ve o do phan giai gap doi roi thu nho cho min. Chon muc thi chuyen sang man console tuong ung roi tu quay lai | `gui_lobby.c` (guiLobbyRun), `control.c` (mainMenu) |
 
 ## Cau truc ma nguon
 - `model.c/h`: du lieu ban co + luat choi (khong dung Windows nen test duoc).

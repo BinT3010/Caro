@@ -14,6 +14,7 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
+#include "gui_lobby.h"
 
 #define AI_DELAY_MS 350          /* may "suy nghi" mot chut cho nguoi choi kip nhin */
 
@@ -495,24 +496,6 @@ static int runMenu(const char *title, const char *const items[], int n) {
     }
 }
 
-/* Sanh cho (menu chinh): phan tinh (logo, the thanh tich) ve 1 lan, moi lan doi muc chi ve lai
- * cac thanh chon. Phim giong runMenu: len/xuong chon, Enter dong y, Esc = -1. */
-static int runLobby(const char *const items[], int n) {
-    int sel = 0;
-    historyLoad();                              /* de the "Thanh tich" hien so van moi nhat */
-    clearScreen();
-    showCursor(0);
-    drawLobbyScreen();
-    for (;;) {
-        drawLobbyMenu(items, n, sel);
-        int key = readKey(0);
-        if (key == KEY_UP) { sel = (sel + n - 1) % n; soundPlay(SND_MENU); }
-        else if (key == KEY_DOWN) { sel = (sel + 1) % n; soundPlay(SND_MENU); }
-        else if (key == KEY_ENTER) return sel;
-        else if (key == KEY_ESC) return -1;
-    }
-}
-
 static void adjustVolume(int delta) {
     int v = settings.volume + delta;
     settings.volume = v < 0 ? 0 : (v > 100 ? 100 : v);
@@ -625,7 +608,7 @@ void mainMenu(void) {
         /* tao lai moi lan: ngon ngu co the vua doi trong Cai dat */
         const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
-        switch (runLobby(items, 5)) {
+        switch (guiLobbyRun(items, 5)) {         /* sanh cho do hoa (gui_lobby.c) */
             case 0: newGameMenu(); break;
             case 1: loadFromMenu(); break;
             case 2: historyScreen(); break;
@@ -636,6 +619,7 @@ void mainMenu(void) {
 }
 
 void out(void) {
+    guiLobbyShutdown();
     soundStop();
     setColor(7, 0);
     clearScreen();
