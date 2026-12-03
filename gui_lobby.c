@@ -26,6 +26,7 @@
 #include "model.h"
 #include "storage.h"
 #include "sound.h"
+#include "pixel_dragon.h"
 
 #ifdef _MSC_VER
 #pragma comment(lib, "gdi32.lib")
@@ -35,7 +36,6 @@
 #define VW 400                       /* khung pixel ao */
 #define VH 225
 #define TIMER_ID 1
-#define BG_IMAGE L"assets\\sanh-cho.png"
 
 /* bo cuc (toa do pixel ao) */
 #define PANEL_X 8
@@ -44,8 +44,8 @@
 #define ITEM_Y0 (PANEL_Y + 20)
 #define ITEM_STEP 15
 #define ITEM_H 13
-#define TITLE_CX 284                 /* tam chu CARO (ben phai, giua trang va lau dai) */
-#define TITLE_Y 36
+#define TITLE_CX 290                 /* tam chu CARO (ben phai) */
+#define TITLE_Y 96                    /* thap xuong de con rong nam tren chu "RO" */
 
 static HWND hwnd;
 static int running, chosen;
@@ -154,103 +154,92 @@ static void ptextC(int cx, int y, const char *s, HFONT f, unsigned c, unsigned o
     ptext(cx - textWidth(s, f) / 2, y, s, f, c, o, outline);
 }
 
-/* ================= nen ================= */
-typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
-typedef struct { UINT w, h; INT stride; INT fmt; void *scan0; UINT_PTR reserved; } GpBits;
-typedef struct { INT x, y, w, h; } GpRect;
-
-/* Doc PNG/JPG bang GDI+ (goi dong qua gdiplus.dll). Tra ve diem anh BGRA (phai free), NULL neu loi. */
-static unsigned char *loadImage(const WCHAR *path, int *w, int *h) {
-    WCHAR full[MAX_PATH];
-    wcscpy(full, path);
-    if (GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) {        /* thu canh file .exe */
-        DWORD n = GetModuleFileNameW(NULL, full, MAX_PATH);
-        while (n > 0 && full[n - 1] != L'\\' && full[n - 1] != L'/') n--;
-        full[n] = 0;
-        if (wcslen(full) + wcslen(path) + 1 > MAX_PATH) return NULL;
-        wcscat(full, path);
-        if (GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) return NULL;
-    }
-    HMODULE gp = LoadLibraryW(L"gdiplus.dll");
-    if (!gp) return NULL;
-    typedef int (WINAPI *FStart)(ULONG_PTR *, const GpStartIn *, void *);
-    typedef void (WINAPI *FStop)(ULONG_PTR);
-    typedef int (WINAPI *FLoad)(const WCHAR *, void **);
-    typedef int (WINAPI *FDim)(void *, UINT *);
-    typedef int (WINAPI *FLock)(void *, const GpRect *, UINT, INT, GpBits *);
-    typedef int (WINAPI *FUnlock)(void *, GpBits *);
-    typedef int (WINAPI *FDispose)(void *);
-    FStart start = (FStart)(void *)GetProcAddress(gp, "GdiplusStartup");
-    FStop stop = (FStop)(void *)GetProcAddress(gp, "GdiplusShutdown");
-    FLoad load = (FLoad)(void *)GetProcAddress(gp, "GdipCreateBitmapFromFile");
-    FDim getW = (FDim)(void *)GetProcAddress(gp, "GdipGetImageWidth");
-    FDim getH = (FDim)(void *)GetProcAddress(gp, "GdipGetImageHeight");
-    FLock lock = (FLock)(void *)GetProcAddress(gp, "GdipBitmapLockBits");
-    FUnlock unlock = (FUnlock)(void *)GetProcAddress(gp, "GdipBitmapUnlockBits");
-    FDispose dispose = (FDispose)(void *)GetProcAddress(gp, "GdipDisposeImage");
-    unsigned char *out = NULL;
-    ULONG_PTR token = 0;
-    GpStartIn in = { 1, NULL, FALSE, FALSE };
-    if (start && stop && load && getW && getH && lock && unlock && dispose && start(&token, &in, NULL) == 0) {
-        void *bmp = NULL;
-        UINT iw = 0, ih = 0;
-        if (load(full, &bmp) == 0 && bmp && getW(bmp, &iw) == 0 && getH(bmp, &ih) == 0 && iw > 0 && ih > 0 && iw < 10000 && ih < 10000) {
-            GpRect r = { 0, 0, (INT)iw, (INT)ih };
-            GpBits bits;
-            if (lock(bmp, &r, 1, 0x26200A /* 32bpp ARGB */, &bits) == 0) {
-                out = (unsigned char *)malloc((size_t)iw * ih * 4);
-                if (out)
-                    for (UINT y = 0; y < ih; y++)
-                        memcpy(out + (size_t)y * iw * 4, (unsigned char *)bits.scan0 + (size_t)y * bits.stride, (size_t)iw * 4);
-                *w = (int)iw;
-                *h = (int)ih;
-                unlock(bmp, &bits);
-            }
-        }
-        if (bmp) dispose(bmp);
-        stop(token);
-    }
-    FreeLibrary(gp);
-    return out;
-}
+/* ================= nen: canh dem fantasy ve tung diem (dither kieu game cu) ================= */
+static const unsigned char BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+static unsigned hash2(int x, int y) { unsigned h = (unsigned)x * 374761393u + (unsigned)y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
+/* chon 1 trong 2 mau theo ti le t bang dither Bayer -> chuyen mau thanh cac o ca ro nhu game 16-bit */
+static unsigned dith(int x, int y, unsigned a, unsigned b, double t) { return (t * 16 > BAYER[y & 3][x & 3] + 0.5) ? b : a; }
 
 static void buildBackground(void) {
     bg = (unsigned *)malloc(sizeof(unsigned) * VW * VH);
     if (!bg) return;
-    int iw = 0, ih = 0;
-    unsigned char *img = loadImage(BG_IMAGE, &iw, &ih);
-    if (img) {                                    /* phu kin khung (cat 2 ben neu khac ti le), lay trung binh tung o */
-        double s = fmax((double)VW / iw, (double)VH / ih);
-        double cw = VW / s, ch = VH / s, ox = (iw - cw) / 2, oy = (ih - ch) / 2;
-        for (int y = 0; y < VH; y++)
+    static const unsigned SKY[] = { RGBX(6, 6, 22), RGBX(14, 12, 40), RGBX(28, 20, 62), RGBX(52, 28, 84), RGBX(92, 36, 86), RGBX(148, 52, 72) };
+    const int nSky = 6, horizon = 168;
+    const int mx = 62, my = 34, mr = 15;                                  /* trang */
+    for (int y = 0; y < VH; y++)
+        for (int x = 0; x < VW; x++) {
+            double f = y / (double)horizon * (nSky - 1);
+            if (f > nSky - 1.001) f = nSky - 1.001;
+            int k = (int)f;
+            unsigned c = dith(x, y, SKY[k], SKY[k + 1], f - k);
+            double d = sqrt((double)(x - mx) * (x - mx) + (double)(y - my) * (y - my));
+            if (d < mr + 14) c = dith(x, y, c, mixx(c, RGBX(120, 110, 170), 0.5), (mr + 14 - d) / 14.0);   /* quang trang */
+            unsigned h = hash2(x, y);
+            if (y < 140 && h % 157 == 0) c = (h >> 8) % 3 ? RGBX(170, 170, 220) : RGBX(255, 250, 220);    /* sao */
+            bg[y * VW + x] = c;
+        }
+    for (int y = my - mr; y <= my + mr; y++)                              /* dia trang + mieng toi */
+        for (int x = mx - mr; x <= mx + mr; x++) {
+            double d = sqrt((double)(x - mx) * (x - mx) + (double)(y - my) * (y - my));
+            if (d > mr) continue;
+            unsigned c = dith(x, y, RGBX(250, 244, 214), RGBX(214, 206, 180), (x - mx + y - my + mr) / (3.0 * mr));
+            if ((x - 54) * (x - 54) + (y - 30) * (y - 30) < 12 || (x - 66) * (x - 66) + (y - 40) * (y - 40) < 9 ||
+                (x - 68) * (x - 68) + (y - 27) * (y - 27) < 5) c = RGBX(190, 180, 156);
+            bg[y * VW + x] = c;
+        }
+    /* 3 lop nui dinh nhon: xa (tim nhat, dinh tuyet) -> gan (toi) */
+    static const struct { int base, amp, gap; unsigned c, snow; } M[3] = {
+        { 146, 52, 46, RGBX(60, 42, 96), RGBX(196, 186, 230) },
+        { 166, 34, 34, RGBX(38, 28, 66), RGBX(120, 108, 160) },
+        { 188, 18, 24, RGBX(22, 16, 40), 0 },
+    };
+    for (int l = 0; l < 3; l++) {
+        int top[VW];
+        for (int x = 0; x < VW; x++) top[x] = VH;
+        for (int pk = -2; pk * M[l].gap < VW + 2 * M[l].gap; pk++) {     /* moi dinh la 1 tam giac, cao / lech ngau nhien */
+            unsigned h = hash2(pk, 31 + l);
+            int px = pk * M[l].gap + (int)(h % (unsigned)M[l].gap), ph = M[l].amp / 3 + (int)((h >> 8) % (unsigned)(M[l].amp * 2 / 3 + 1));
+            double sl = 0.9 + ((h >> 16) % 50) / 60.0;
             for (int x = 0; x < VW; x++) {
-                int x0 = (int)(ox + x / s), x1 = (int)(ox + (x + 1) / s), y0 = (int)(oy + y / s), y1 = (int)(oy + (y + 1) / s);
-                if (x1 <= x0) x1 = x0 + 1;
-                if (y1 <= y0) y1 = y0 + 1;
-                long sr = 0, sg = 0, sb = 0, n = 0;
-                for (int j = y0; j < y1 && j < ih; j++)
-                    for (int i = x0; i < x1 && i < iw; i++) {
-                        const unsigned char *p = img + ((size_t)j * iw + i) * 4;
-                        sb += p[0]; sg += p[1]; sr += p[2]; n++;
-                    }
-                if (!n) n = 1;
-                bg[y * VW + x] = RGBX(sr / n, sg / n, sb / n);
+                int t = M[l].base - ph + (int)(abs(x - px) * sl * (x < px ? 1.0 : 0.8));
+                if (t < top[x]) top[x] = t;
             }
-        free(img);
-    } else {                                      /* khong co anh: troi dem + nui don gian */
-        for (int y = 0; y < VH; y++)
-            for (int x = 0; x < VW; x++) {
-                unsigned c = mixx(RGBX(10, 10, 32), RGBX(90, 36, 70), y / (double)VH);
-                int ridge = 150 + (int)(18 * sin(x * 0.05) + 10 * sin(x * 0.13));
-                if (y > ridge) c = RGBX(24, 18, 40);
-                if ((x * 7919 + y * 104729) % 211 == 0 && y < 120) c = RGBX(220, 220, 255);
+        }
+        for (int x = 0; x < VW; x++)
+            for (int y = top[x] < 0 ? 0 : top[x]; y < VH; y++) {
+                unsigned c = M[l].c;
+                int peak = top[x] < M[l].base - M[l].amp / 2;
+                if (M[l].snow && peak && y < top[x] + 3 + (int)(hash2(x, l) % 3)) c = M[l].snow;
+                else if (x > 0 && top[x - 1] > top[x] && y < top[x] + 30) c = mixx(c, RGBX(255, 255, 255), 0.08);   /* suon trai sang hon */
+                else c = dith(x, y, c, mixx(c, RGBX(0, 0, 0), 0.35), (y - top[x]) / 40.0);
                 bg[y * VW + x] = c;
             }
     }
+    /* suong mo mong chan nui */
+    for (int y = 150; y < 176; y++)
+        for (int x = 0; x < VW; x++) {
+            double t = 0.35 * (1 - fabs(y - 163) / 13.0) * (0.6 + 0.4 * sin(x * 0.05 + y * 0.2));
+            if (t > 0 && (BAYER[y & 3][x & 3] / 16.0) < t) bg[y * VW + x] = mixx(bg[y * VW + x], RGBX(150, 120, 170), 0.5);
+        }
+    /* rung thong den o day */
+    for (int t = 0; t < 70; t++) {
+        unsigned h = hash2(t, 77);
+        int x = (int)(h % (VW + 20)) - 10, base = VH - (int)((h >> 9) % 18), hh = 16 + (int)((h >> 14) % 22);
+        for (int k = 0; k < hh; k++) {
+            int half = (k * 7 / hh) + ((k % 5) < 2 ? 1 : 0);
+            for (int dx = -half; dx <= half; dx++) {
+                int xx = x + dx, yy = base - hh + k;
+                if (xx >= 0 && xx < VW && yy >= 0 && yy < VH) bg[yy * VW + xx] = RGBX(10, 10, 20);
+            }
+        }
+    }
+    for (int y = 214; y < VH; y++) for (int x = 0; x < VW; x++) bg[y * VW + x] = RGBX(10, 10, 20);
 }
 
 /* ================= chu CARO + kiem (pixel art) ================= */
 static unsigned char titleMask[VH][VW];
+static unsigned *drSpr;                          /* sprite rong pixel (0xAARRGGBB) */
+static int drW, drH, drX, drY;                   /* kich thuoc + goc tren-trai tren khung */
 static int titleW, titleH;
 static int letterL[4], letterR[4];               /* mep trai / phai tung chu (toa do trong mat na) */
 
@@ -351,6 +340,13 @@ static void drawTitle(void) {
             }
     /* kiem dam ngang: luon ra sau chu A va O (ve lai 2 chu do len tren luoi) */
     int cy = oy + (top + bot) / 2 + 1;
+    if (!drSpr) {                                 /* tao rong 1 lan: be ngang ~ chu "RO", mep tren chu = y 182 thiet ke */
+        double kv = (letterR[3] - letterL[2] + 1) / 240.0;
+        int bladeY = 182 + (int)((cy - (oy + top)) / kv), sox, soy;
+        drSpr = pixelDragonRender(kv, bladeY, &drW, &drH, &sox, &soy);
+        drX = ox + letterL[2] - (int)(40 * kv) - sox;
+        drY = oy + top - (int)(182 * kv) - soy;
+    }
     drawSword(ox - 26, ox + titleW + 16, cy);
     for (int L = 1; L <= 3; L += 2)
         for (int j = cy - 4; j <= cy + 3; j++)
@@ -360,6 +356,20 @@ static void drawTitle(void) {
                     if (i == letterL[L] || !titleMask[j - oy][i - 1]) c = mixx(c, RGBX(255, 255, 255), 0.4);
                     pset(ox + i, j, c);
                 }
+    if (drSpr)                                    /* rong nam tren chu RO, mong quap luoi kiem */
+        for (int j = 0; j < drH; j++)
+            for (int i = 0; i < drW; i++) {
+                unsigned c = drSpr[j * drW + i];
+                if (c >> 24) pset(drX + i, drY + j, c & 0xFFFFFF);
+            }
+    for (int j = 0; oy + j < cy - 3 && j < titleH; j++)
+        for (int i = letterL[2]; i <= letterR[2]; i++)
+            if (titleMask[j][i]) {
+                unsigned c = goldAt(j, top, bot);
+                if (j == 0 || !titleMask[j - 1][i]) c = RGBX(255, 255, 236);
+                else if (i == letterL[2] || !titleMask[j][i - 1]) c = mixx(c, RGBX(255, 255, 255), 0.4);
+                pset(ox + i, oy + j, c);
+            }
 }
 
 /* ================= bang menu + chu ================= */
@@ -650,6 +660,8 @@ void guiLobbyShutdown(void) {
     fbBmp = NULL;
     free(bg);
     bg = NULL;
+    free(drSpr);
+    drSpr = NULL;
     HFONT all[] = { fTitle, fText, fSmall };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (all[i]) DeleteObject(all[i]);
 }
