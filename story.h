@@ -1,6 +1,7 @@
 #pragma once
 /* ===================== STORY: che do cot truyen =====================
- * "Duong den ngoi vuong caro": 20 chuong, moi chuong la 1 tran dau voi may.
+ * "Huyet Nguyet" - hanh trinh giai cuu cong chua (fantasy): 20 chuong = 20 dem truoc trang mau,
+ * moi chuong la 1 tran dau voi may.
  * Thang chuong i thi mo khoa chuong i+1. Tien trinh luu vao STORY_FILE.
  * File nay chi chua DU LIEU (nhan vat, chuong, loi thoai) + tien trinh, khong ve
  * man hinh, khong dung Windows nen kiem thu doc lap duoc. Luong man hinh nam o
@@ -23,8 +24,8 @@ typedef struct { const char *vi, *en; } StoryText;   /* 1 cau, 2 ngon ngu */
 
 /* Nhan vat (moi nhan vat co 1 dang ve trong bang LOOKS cua avatar.c) */
 enum {
-    CH_YOU, CH_TUAN, CH_HAI, CH_LAN, CH_KHOA, CH_DUCANH, CH_ONGTU, CH_MAI, CH_PHONG,
-    CH_LONG, CH_QUANG, CH_THAO, CH_BAO, CH_KHOI, CH_KENJI, CH_IVAN, CH_CARLOS, CH_ELENA,
+    CH_YOU, CH_TI, CH_BA, CH_HUNG, CH_LAM, CH_KNIGHT, CH_ONGTU, CH_PHONG, CH_MAI, CH_LONG,
+    CH_QUANG, CH_THAO, CH_BAO, CH_IVAN, CH_KHOI, CH_KENJI, CH_THIEN, CH_PRINCESS, CH_DRAGON, CH_KING,
     CH_COUNT
 };
 #define CH_NARRATOR (-1)            /* loi dan truyen (khong ai noi) */
@@ -46,9 +47,10 @@ typedef struct {
     StoryLine lose[STORY_LOSE_LINES];
 } Chapter;
 
-/* Moi phan 1 kieu ban co (doi theo boi canh truyen) */
+/* Moi phan 1 kieu ban co (doi theo boi canh truyen): PAPER = giay da cuu, WOOD = go soi co,
+ * TOURNAMENT = da khac rune, WORLD = hac dien thach (quan den/trang tai giao diem, luat dung 5) */
 enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT,
-       BOARD_STYLE_WORLD };     /* ban go quoc te: quan den/trang tai giao diem */
+       BOARD_STYLE_WORLD };
 typedef struct {
     int rows, cols;                 /* so hang x so cot */
     int style;                      /* BOARD_STYLE_... */

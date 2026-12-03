@@ -622,45 +622,10 @@ static void newGameMenu(void) {
     }
 }
 
-/* ---------------- cot truyen ----------------
- * Che do cot truyen chay trong cua so do hoa rieng (gui_story.c). Trong luc do an cua so
- * console; dong cua so cot truyen thi hien lai console va ve lai menu. */
-/* Dat ten nhan vat chinh truoc khi vao cot truyen (Enter de trong / Esc: giu ten cu).
- * Ten duoc luu cung tien trinh (caro_story.txt). */
-static void askStoryName(void) {
-    char label[200], buf[NAME_LEN];
-    storyLoad();
-    clearScreen();
-    setColor(14, 0);
-    printAt(3, 2, tr(S_TITLE_NAMES));
-    setColor(8, 0);
-    snprintf(label, sizeof label, tr(S_NAMES_HELP), NAME_CHARS);
-    printAt(3, 3, label);
-    printAt(3, 4, tr(S_STORY_NAME_HELP));
-    setColor(7, 0);
-    snprintf(label, sizeof label, tr(S_NAME_PROMPT), 'X');
-    if (!readText(3, 6, label, buf, NAME_LEN, NAME_CHARS, TEXT_NAME)) buf[0] = '\0';   /* Esc = giu ten */
-    storySetPlayerName(buf);
-    storySave();
-    clearInputField(3, 6);
-    snprintf(label, sizeof label, tr(S_NAME_DONE), 'X');
-    drawInputField(3, 6, label, storyPlayerName());
-    showCursor(0);
-    Sleep(700);                                 /* cho nguoi choi nhin lai ten vua dat */
-}
-
+/* Cot truyen chay ngay tren cua so sanh cho (cung 1 cua so, dat ten cung trong do), xong thi
+ * vong lap mainMenu hien lai sanh cho tren chinh cua so ay. */
 static void storyMenu(void) {
-    askStoryName();
-    HWND con = GetConsoleWindow();
-    if (con) ShowWindow(con, SW_HIDE);
-    guiStoryRun();
-    if (con) {
-        ShowWindow(con, SW_SHOW);
-        consoleSyncFullscreen();               /* F11 trong cua so cot truyen cung doi console */
-        SetForegroundWindow(con);
-    }
-    while (_kbhit()) _getch();                 /* bo phim bam trong luc o cua so do hoa */
-    clearScreen();
+    guiStoryRun(guiLobbyWindow());
 }
 
 void mainMenu(void) {
@@ -669,7 +634,11 @@ void mainMenu(void) {
         const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_STORY), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
         int pick = guiLobbyRun(items, 6);        /* sanh cho do hoa (gui_lobby.c) */
-        consoleSyncFullscreen();                 /* F11 o sanh cho cung doi console */
+        if (pick != 1) {                         /* cac muc dung man console: an cua so do hoa */
+            guiLobbyHide();
+            consoleSyncFullscreen();             /* F11 o sanh cho / cot truyen cung doi console */
+            while (_kbhit()) _getch();
+        }
         switch (pick) {
             case 0: newGameMenu(); break;
             case 1: storyMenu(); break;

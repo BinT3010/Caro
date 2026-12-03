@@ -41,19 +41,20 @@
 #define AI_MIN_MS 450           /* may "suy nghi" it nhat chung nay */
 
 /* ---------------- trang thai ---------------- */
-enum { SCR_SELECT, SCR_DIALOG, SCR_MATCH };
+enum { SCR_SELECT, SCR_DIALOG, SCR_MATCH, SCR_NAME };
 enum { DLG_INTRO, DLG_OUTRO };
 enum {                          /* nut bam (id) */
     BTN_NONE, BTN_PLAY, BTN_START, BTN_BACK, BTN_NEXT, BTN_REMATCH, BTN_SKIP,
-    BTN_CONTINUE, BTN_UNDO, BTN_GIVEUP, BTN_QUIT_YES, BTN_QUIT_NO, BTN_ROW0 = 100
+    BTN_CONTINUE, BTN_UNDO, BTN_GIVEUP, BTN_QUIT_YES, BTN_QUIT_NO, BTN_NAME_OK, BTN_ROW0 = 100
 };
 
 static HWND hwnd;
 static int running;
 static double scale = 1.0;
 static int offX, offY;                  /* goc khung LW x LH trong cua so (nam giua khi co gian) */
-static int fullscreen;
-static WINDOWPLACEMENT prevPlace;
+static WNDPROC hostProc;                /* ham xu ly cu cua cua so sanh cho (tra lai khi thoat) */
+static WCHAR nameW[NAME_CHARS + 1];     /* man dat ten: chu dang go */
+static int nameLen;
 static HDC dc;                  /* DC cua anh dem dang ve */
 static HFONT fTitle, fH1, fH2, fBody, fBodyI, fSmall, fBold, fBig, fHand, fNum, fVS;
 
@@ -87,8 +88,8 @@ static char toast[200];
 static DWORD toastTick;
 
 /* ---------------- bang mau ---------------- */
-static const COLORREF PART_COLOR[STORY_PARTS] = {
-    RGB(245, 158, 11), RGB(16, 185, 129), RGB(59, 130, 246), RGB(168, 85, 247)
+static const COLORREF PART_COLOR[STORY_PARTS] = {   /* lang (vang den long), rung (xanh reu), vuong do (vang kim), nui rong (do) */
+    RGB(245, 158, 11), RGB(16, 185, 129), RGB(96, 165, 250), RGB(239, 68, 68)
 };
 #define C_TEXT RGB(241, 245, 249)
 #define C_MUTED RGB(148, 163, 184)
@@ -287,89 +288,151 @@ static unsigned rngState;
 static int bgNoBanner;           /* man thi dau: an bang chu trang tri cua canh nen */
 static int rnd(int n) { rngState = rngState * 1103515245u + 12345u; return (int)((rngState >> 16) % (unsigned)n); }
 
-static void bgSchool(void) {
-    vgradient(0, 0, LW, 520, RGB(250, 240, 215), RGB(236, 220, 186));       /* tuong */
-    fill(0, 520, LW, 200, RGB(176, 128, 82));                               /* san go */
-    for (int x = 0; x < LW; x += 120) fill(x, 520, 3, 200, RGB(150, 106, 66));
-    fill(0, 512, LW, 10, RGB(120, 84, 50));
-    roundBox(330, 70, 540, 300, 10, RGB(122, 82, 46), RGB(122, 82, 46), 0);  /* bang den */
-    fill(344, 84, 512, 272, RGB(40, 78, 56));
-    for (int i = 0; i < 5; i++) {                                           /* hinh caro phan trang tren bang */
-        line(400 + i * 34, 120, 400 + i * 34, 256, 2, RGB(170, 200, 180));
-        line(366, 154 + i * 34 - 34, 536, 154 + i * 34 - 34, 2, RGB(170, 200, 180));
-    }
-    line(410, 130, 430, 150, 3, RGB(235, 240, 235)); line(430, 130, 410, 150, 3, RGB(235, 240, 235));
-    ring(454, 174, 11, 3, RGB(250, 200, 200));
-    text(600, 130, "5 = WIN!", fH1, RGB(225, 235, 228));
-    fill(344, 356, 512, 8, RGB(150, 110, 70));                               /* mang phan */
-    roundBox(950, 90, 190, 230, 6, RGB(255, 255, 255), RGB(255, 255, 255), 0); /* cua so */
-    vgradient(962, 102, 166, 206, RGB(125, 190, 245), RGB(200, 232, 255));
-    fill(1043, 102, 4, 206, RGB(255, 255, 255));
-    fill(962, 202, 166, 4, RGB(255, 255, 255));
-    disc(1000, 150, 22, RGB(255, 255, 255));
-    roundBox(60, 120, 150, 200, 8, RGB(214, 196, 160), RGB(214, 196, 160), 0); /* bang tin */
-    fill(80, 140, 60, 70, RGB(255, 236, 153)); fill(150, 150, 44, 54, RGB(186, 230, 253));
-    fill(90, 230, 90, 66, RGB(254, 202, 202));
+static void polyF(const POINT *p, int n, COLORREF c) {        /* da giac to dac (theo dimc) */
+    SetDCBrushColor(dc, dimc(c));
+    HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN));
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(DC_BRUSH));
+    Polygon(dc, p, n);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
 }
 
-static void bgPark(void) {
-    vgradient(0, 0, LW, 470, RGB(125, 196, 252), RGB(224, 242, 254));
-    disc(1040, 110, 46, RGB(253, 230, 138));
-    disc(1040, 110, 36, RGB(254, 240, 170));
-    rngState = 7;
-    for (int i = 0; i < 9; i++) disc(60 + i * 140, 470, 70 + rnd(30), RGB(110, 170, 90));   /* hang cay xa */
-    fill(0, 470, LW, 250, RGB(134, 190, 92));
-    vgradient(0, 470, LW, 250, RGB(134, 190, 92), RGB(96, 150, 64));
-    fill(150, 250, 34, 260, RGB(110, 74, 44));                               /* cay bang */
-    disc(167, 220, 110, RGB(52, 128, 66)); disc(90, 260, 70, RGB(64, 145, 74)); disc(250, 250, 80, RGB(60, 140, 70));
-    roundBox(900, 400, 220, 30, 12, RGB(170, 170, 165), RGB(150, 150, 145), 0);   /* ban da */
-    fill(990, 430, 40, 80, RGB(150, 150, 145));
-    for (int i = 0; i < 5; i++) disc(40 + rnd(1100), 560 + rnd(120), 6, RGB(250, 250, 250));   /* hoa co */
+/* Nui rang cua tu ben trai sang phai: dinh cao h1..h2, day o baseY. */
+static void mountainRange(int baseY, int lo, int hi, int step, unsigned seed, COLORREF c) {
+    POINT p[64];
+    int n = 0;
+    rngState = seed;
+    p[n].x = 0; p[n].y = baseY; n++;
+    for (int x = 0; x <= LW && n < 62; x += step) {
+        p[n].x = x; p[n].y = baseY - lo - rnd(hi - lo + 1); n++;
+        if (n < 62 && x + step / 2 <= LW) { p[n].x = x + step / 2; p[n].y = baseY - lo / 3 - rnd(lo / 2 + 1); n++; }
+    }
+    p[n].x = LW; p[n].y = baseY; n++;
+    polyF(p, n, c);
 }
 
-static void bgNational(void) {
-    vgradient(0, 0, LW, LH, RGB(30, 27, 75), RGB(10, 14, 32));
-    for (int i = 0; i < 4; i++) {                                           /* den san khau */
-        POINT pt[3] = { { 200 + i * 270, 0 }, { 80 + i * 270, 560 }, { 330 + i * 270, 560 } };
-        SetDCBrushColor(dc, dimc(RGB(44, 40, 104)));
-        HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN));
-        HGDIOBJ ob = SelectObject(dc, GetStockObject(DC_BRUSH));
-        Polygon(dc, pt, 3);
-        SelectObject(dc, ob);
-        SelectObject(dc, op);
+static void pineTree(int x, int baseY, int h, COLORREF c) {
+    for (int k = 0; k < 3; k++) {
+        int w = h * (5 - k) / 10, top = baseY - h + k * h / 4, bot = baseY - h / 4 + k * h / 6 - h / 3 + h / 3;
+        POINT t[3] = { { x, top }, { x + w / 2, bot - (2 - k) * h / 6 }, { x - w / 2, bot - (2 - k) * h / 6 } };
+        polyF(t, 3, c);
     }
-    fill(0, 560, LW, 160, RGB(24, 24, 48));
-    fill(0, 556, LW, 6, RGB(234, 179, 8));
-    if (!bgNoBanner) {
-        roundBox(380, 40, 440, 56, 10, RGB(185, 28, 28), RGB(250, 204, 21), 2);
-        textC(600, 52, "VIETNAM CARO CHAMPIONSHIP", fBold, RGB(254, 243, 199));
+    fill(x - h / 30 - 2, baseY - h / 4, h / 15 + 4, h / 4, c);
+}
+
+/* Phan 1: lang Khoi Dau dem le hoi - doi, mai nha tranh, den long, cay soi gia, trang do. */
+static void bgVillage(void) {
+    vgradient(0, 0, LW, 470, RGB(36, 24, 64), RGB(196, 96, 74));
+    disc(1010, 120, 58, RGB(250, 120, 90));                                 /* trang dang hoa do */
+    disc(1010, 120, 50, RGB(254, 160, 120));
+    rngState = 5;
+    for (int i = 0; i < 50; i++) fill(rnd(LW), rnd(260), 2, 2, RGB(255, 236, 210));
+    mountainRange(470, 60, 150, 160, 9, RGB(84, 52, 86));
+    vgradient(0, 440, LW, 280, RGB(70, 92, 56), RGB(40, 54, 34));
+    for (int i = 0; i < 5; i++) {                                           /* nha mai tranh */
+        int x = 520 + i * 130, y = 440 + (i % 2) * 18, w = 104;
+        fill(x, y, w, 70, RGB(150, 110, 76));
+        POINT roof[3] = { { x - 14, y + 4 }, { x + w / 2, y - 52 }, { x + w + 14, y + 4 } };
+        polyF(roof, 3, RGB(196, 150, 70));
+        fill(x + 16, y + 22, 22, 22, RGB(255, 200, 110));                   /* cua so sang */
+        fill(x + 64, y + 30, 22, 40, RGB(90, 60, 40));
+    }
+    fill(230, 230, 40, 300, RGB(84, 56, 36));                               /* cay soi gia */
+    disc(250, 210, 130, RGB(40, 84, 46)); disc(150, 260, 86, RGB(46, 96, 52)); disc(350, 250, 96, RGB(44, 92, 50));
+    for (int i = 0; i < 9; i++) {                                           /* day den long */
+        int x = 380 + i * 90, y = 330 + (i % 2) * 10;
+        if (i) line(x - 90, 330 + ((i - 1) % 2) * 10, x, y, 2, RGB(60, 40, 30));
+        disc(x, y + 16, 13, i % 3 ? RGB(250, 140, 50) : RGB(239, 68, 68));
+        disc(x, y + 16, 7, RGB(254, 230, 150));
     }
 }
 
-static void bgWorld(void) {
-    vgradient(0, 0, LW, LH, RGB(2, 6, 23), RGB(30, 41, 59));
-    rngState = 42;
-    for (int i = 0; i < 90; i++) fill(rnd(LW), rnd(380), 2, 2, RGB(226, 232, 240));
-    disc(980, 90, 34, RGB(241, 245, 249));
-    disc(994, 82, 30, RGB(2, 6, 23));                                       /* trang khuyet */
-    for (int x = 0; x < LW; x += 60) {                                      /* thanh pho dem */
-        int h = 120 + rnd(220);
-        fill(x, 560 - h, 56, h, RGB(11, 18, 34));
-        for (int wy = 560 - h + 14; wy < 548; wy += 22)
-            for (int wx = x + 8; wx < x + 50; wx += 14)
-                if (rnd(3) == 0) fill(wx, wy, 6, 9, RGB(253, 224, 71));
+/* Phan 2: Rung Suong Mu - hang thong cao, ho suong, dom dom, suong trang. */
+static void bgForest(void) {
+    vgradient(0, 0, LW, LH, RGB(14, 30, 40), RGB(30, 64, 62));
+    disc(220, 110, 44, RGB(214, 230, 220));
+    disc(234, 100, 38, RGB(14, 30, 40));                                     /* trang khuyet */
+    for (int i = 0; i < 14; i++) pineTree(40 + i * 90, 520, 260 + (i * 37) % 120, RGB(22, 48, 50));
+    vgradient(0, 470, LW, 250, RGB(24, 56, 52), RGB(12, 30, 30));
+    roundBox(700, 560, 420, 70, 70, RGB(120, 170, 180), RGB(120, 170, 180), 0);   /* ho suong */
+    roundBox(740, 572, 340, 40, 40, RGB(170, 210, 214), RGB(170, 210, 214), 0);
+    for (int i = 0; i < 9; i++) pineTree(-20 + i * 150, 720, 300 + (i * 53) % 90, RGB(8, 22, 24));
+    rngState = 21;
+    for (int i = 0; i < 4; i++) {                                           /* dai suong */
+        int y = 380 + i * 70;
+        roundBox(-60 + rnd(200), y, 700 + rnd(500), 30, 30, mix(RGB(150, 190, 190), RGB(30, 64, 62), 0.55),
+                 mix(RGB(150, 190, 190), RGB(30, 64, 62), 0.55), 0);
     }
-    fill(0, 560, LW, 160, RGB(15, 10, 30));
-    fill(0, 556, LW, 4, RGB(201, 162, 39));
-    if (!bgNoBanner) textC(900, 26, "CARO WORLD CHAMPIONSHIP", fBold, RGB(201, 162, 39));
+    for (int i = 0; i < 26; i++) disc(rnd(LW), 200 + rnd(480), 3, RGB(216, 250, 140));   /* dom dom */
+}
+
+/* Phan 3: Vuong Do - tuong thanh, thap co co, co hieu, ngon duoc, nen da. */
+static void bgCapital(void) {
+    vgradient(0, 0, LW, 520, RGB(40, 56, 110), RGB(150, 120, 160));
+    rngState = 8;
+    for (int i = 0; i < 40; i++) fill(rnd(LW), rnd(240), 2, 2, RGB(230, 230, 250));
+    for (int i = 0; i < 4; i++) {                                           /* thap */
+        int x = 120 + i * 300, w = 110, top = 130 + (i % 2) * 50;
+        fill(x, top, w, 400, RGB(96, 100, 124));
+        POINT cone[3] = { { x - 12, top }, { x + w / 2, top - 110 }, { x + w + 12, top } };
+        polyF(cone, 3, RGB(58, 70, 130));
+        fill(x + w / 2 - 2, top - 150, 4, 44, RGB(60, 60, 70));
+        POINT flag[3] = { { x + w / 2 + 2, top - 150 }, { x + w / 2 + 42, top - 138 }, { x + w / 2 + 2, top - 126 } };
+        polyF(flag, 3, RGB(250, 204, 21));
+        fill(x + 38, top + 60, 34, 50, RGB(255, 214, 120));
+    }
+    fill(0, 360, LW, 170, RGB(120, 124, 146));                              /* tuong thanh */
+    for (int x = 0; x < LW; x += 60) fill(x, 336, 36, 26, RGB(120, 124, 146));
+    for (int y = 380; y < 530; y += 30)
+        for (int x = (y / 30) % 2 * 40; x < LW; x += 80) fill(x, y, 2, 28, RGB(96, 100, 120));
+    if (!bgNoBanner)
+        for (int i = 0; i < 5; i++) {                                       /* co hieu hoang gia */
+            int x = 90 + i * 240;
+            fill(x, 380, 70, 110, RGB(150, 24, 36));
+            POINT tip[3] = { { x, 490 }, { x + 35, 470 }, { x + 70, 490 } };
+            polyF(tip, 3, RGB(120, 34, 60));
+            disc(x + 35, 425, 16, RGB(250, 204, 21));
+        }
+    vgradient(0, 530, LW, 190, RGB(92, 86, 96), RGB(52, 48, 58));           /* san da */
+    for (int i = 0; i < 6; i++) {                                           /* duoc */
+        int x = 50 + i * 220;
+        fill(x, 520, 8, 40, RGB(80, 56, 36));
+        disc(x + 4, 512, 12, RGB(251, 146, 60));
+        disc(x + 4, 510, 6, RGB(254, 240, 138));
+    }
+}
+
+/* Phan 4: Hac Long Son - trang mau khong lo, nui den, lau dai tren dinh, dung nham, tro bay. */
+static void bgDragonPeak(void) {
+    vgradient(0, 0, LW, LH, RGB(30, 6, 14), RGB(70, 14, 20));
+    disc(860, 170, 120, RGB(120, 20, 24));
+    disc(860, 170, 104, RGB(200, 40, 36));                                  /* trang mau */
+    disc(830, 150, 18, RGB(170, 30, 30)); disc(900, 200, 12, RGB(170, 30, 30));
+    mountainRange(560, 120, 260, 180, 31, RGB(28, 14, 24));
+    POINT peak[] = { { 380, 560 }, { 560, 160 }, { 610, 130 }, { 660, 170 }, { 840, 560 } };
+    polyF(peak, 5, RGB(18, 8, 16));
+    for (int i = 0; i < 3; i++) {                                           /* lau dai tren dinh */
+        int x = 560 + i * 34;
+        fill(x, 70 + (i == 1 ? -20 : 0), 26, 90, RGB(12, 4, 10));
+        POINT sp[3] = { { x - 4, 70 + (i == 1 ? -20 : 0) }, { x + 13, 30 + (i == 1 ? -24 : 0) }, { x + 30, 70 + (i == 1 ? -20 : 0) } };
+        polyF(sp, 3, RGB(12, 4, 10));
+        fill(x + 10, 100, 6, 10, RGB(250, 70, 50));
+    }
+    vgradient(0, 560, LW, 160, RGB(40, 10, 14), RGB(16, 4, 8));
+    rngState = 44;
+    for (int i = 0; i < 7; i++) {                                           /* khe dung nham */
+        int x = rnd(LW), w = 80 + rnd(160);
+        line(x, 600 + rnd(100), x + w, 600 + rnd(100), 4, RGB(251, 120, 40));
+    }
+    for (int i = 0; i < 40; i++) fill(rnd(LW), rnd(LH), 3, 3, i % 3 ? RGB(251, 146, 60) : RGB(120, 110, 110));   /* tro + tan lua */
 }
 
 static void background(int part) {
     switch (part) {
-        case 0: bgSchool(); break;
-        case 1: bgPark(); break;
-        case 2: bgNational(); break;
-        default: bgWorld(); break;
+        case 0: bgVillage(); break;
+        case 1: bgForest(); break;
+        case 2: bgCapital(); break;
+        default: bgDragonPeak(); break;
     }
 }
 
@@ -439,6 +502,11 @@ static void drawSelect(void) {
 
     text(44, 18, tr(S_GUI_TITLE), fTitle, C_TEXT);
     text(46 + textW(tr(S_GUI_TITLE), fTitle) + 16, 34, tr(S_GUI_SUBTITLE), fBody, C_MUTED);
+    snprintf(b, sizeof b, tr(S_STORY_NIGHT), sel + 1, STORY_CHAPTERS, STORY_CHAPTERS - sel - 1);   /* dem nguoc trang mau */
+    int nw = textW(b, fBold);
+    disc(LW - 48 - nw - 22, 44, 13, RGB(220, 38, 38));
+    disc(LW - 48 - nw - 26, 40, 6, RGB(248, 113, 113));
+    text(LW - 44 - nw, 32, b, fBold, RGB(252, 165, 165));
 
     /* danh sach chuong */
     roundBox(36, 92, 500, 600, 22, C_PANEL, C_LINE, 1);
@@ -814,9 +882,9 @@ static void drawPiece(int style, int mark, int cx, int cy, int cell, int fresh) 
     int s = cell * 30 / 100, w = cell / 7 + 1;
     COLORREF cx_, co_;
     switch (style) {
-        case BOARD_STYLE_PAPER:      cx_ = RGB(29, 78, 216);  co_ = RGB(220, 38, 38);  break;
+        case BOARD_STYLE_PAPER:      cx_ = RGB(30, 58, 138);  co_ = RGB(153, 27, 27);  break;    /* muc xanh / muc do tren giay da */
         case BOARD_STYLE_WOOD:       cx_ = RGB(30, 30, 30);   co_ = RGB(250, 250, 245); break;
-        case BOARD_STYLE_TOURNAMENT: cx_ = RGB(37, 99, 235);  co_ = RGB(225, 29, 72);  break;
+        case BOARD_STYLE_TOURNAMENT: cx_ = RGB(250, 204, 21); co_ = RGB(103, 232, 249); break;   /* rune vang / rune bang */
         default:                     cx_ = RGB(56, 189, 248); co_ = RGB(244, 114, 182); break;
     }
     if (style == BOARD_STYLE_WORLD) {                         /* vien sang mo */
@@ -846,10 +914,11 @@ static HBITMAP goCache;
 static unsigned goKey;
 static int goCacheW, goCacheH;
 
-static COLORREF goWood(void) { return RGB(222, 178, 108); }
+static COLORREF goWood(void) { return RGB(64, 56, 80); }      /* mat hac dien thach (tim den bong) */
 
 /* Quan co (den: mark = 1, trang: mark = -1) tai tam (cx, cy). */
 static void goStone(int mark, int cx, int cy, int r) {
+    if (mark == 1) disc(cx, cy, r + 2, RGB(200, 170, 190));       /* vien sang cho quan den tren mat da toi */
     disc(cx + r / 8 + 1, cy + r / 5 + 1, r, mix(goWood(), RGB(40, 24, 8), 0.55));     /* bong do tren mat go */
     if (mark == 1) {
         disc(cx, cy, r, RGB(22, 22, 24));
@@ -876,14 +945,14 @@ static void goPaint(int bx, int by, int cs) {
     int n = bd.rows, m = bd.cols, bw = cs * m, bh = cs * n;
     int x0 = bx + cs / 2, y0 = by + cs / 2, x1 = x0 + (m - 1) * cs, y1 = y0 + (n - 1) * cs;
     roundBox(bx - GO_MARGIN - 6, by - GO_MARGIN - 6, bw + 2 * GO_MARGIN + 12, bh + 2 * GO_MARGIN + 12, 16,
-             RGB(92, 58, 28), RGB(92, 58, 28), 0);                         /* khung go dam */
+             RGB(26, 18, 30), RGB(26, 18, 30), 0);                         /* khung da den */
     roundBox(bx - GO_MARGIN, by - GO_MARGIN, bw + 2 * GO_MARGIN, bh + 2 * GO_MARGIN, 10, goWood(), goWood(), 0);
     rngState = 11;
-    for (int i = 0; i < 16; i++) {                                         /* van go doc, mo nhat */
-        int x = bx - GO_MARGIN + rnd(bw + 2 * GO_MARGIN), a = 2 + rnd(3), len = 60 + rnd(80);
-        COLORREF gc = mix(goWood(), RGB(176, 126, 66), 0.18 + rnd(15) / 100.0);
-        POINT p[4] = { { x, by - GO_MARGIN + 4 }, { x + a * 3, by + len }, { x - a * 3, by + bh - len },
-                       { x + a, by + bh + GO_MARGIN - 4 } };
+    for (int i = 0; i < 7; i++) {                                          /* van dung nham cheo, mo */
+        int x = bx - GO_MARGIN + rnd(bw + 2 * GO_MARGIN), y = by - GO_MARGIN + rnd(bh + 2 * GO_MARGIN), len = 80 + rnd(120);
+        COLORREF gc = mix(goWood(), RGB(200, 60, 70), 0.14 + rnd(10) / 100.0);   /* van dung nham do mo */
+        POINT p[4] = { { x, y }, { x + len / 3, y + len / 5 + 10 }, { x + 2 * len / 3, y + len / 4 - 12 },
+                       { x + len, y + len / 2 } };
         LOGBRUSH lb = { BS_SOLID, dimc(gc), 0 };
         HPEN pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND, 2, &lb, 0, NULL);
         HGDIOBJ op = SelectObject(dc, pen);
@@ -891,7 +960,7 @@ static void goPaint(int bx, int by, int cs) {
         SelectObject(dc, op);
         DeleteObject(pen);
     }
-    COLORREF ink = RGB(58, 36, 16);
+    COLORREF ink = RGB(214, 120, 100);                                      /* luoi khac do am */
     for (int i = 0; i < n; i++) line(x0, y0 + i * cs, x1, y0 + i * cs, i == 0 || i == n - 1 ? 2 : 1, ink);
     for (int j = 0; j < m; j++) line(x0 + j * cs, y0, x0 + j * cs, y1, j == 0 || j == m - 1 ? 2 : 1, ink);
     if (n == 15 && m == 15) {                                              /* 5 diem sao */
@@ -901,13 +970,13 @@ static void goPaint(int bx, int by, int cs) {
     char lab[8];
     for (int j = 0; j < m; j++) {                                          /* toa do A..O, 15..1 */
         snprintf(lab, sizeof lab, "%c", 'A' + j);
-        textC(x0 + j * cs, by - GO_MARGIN + 3, lab, fSmall, RGB(92, 58, 28));
-        textC(x0 + j * cs, by + bh + GO_MARGIN - 21, lab, fSmall, RGB(92, 58, 28));
+        textC(x0 + j * cs, by - GO_MARGIN + 3, lab, fSmall, RGB(214, 140, 120));
+        textC(x0 + j * cs, by + bh + GO_MARGIN - 21, lab, fSmall, RGB(214, 140, 120));
     }
     for (int i = 0; i < n; i++) {
         snprintf(lab, sizeof lab, "%d", n - i);
-        textC(bx - GO_MARGIN + 12, y0 + i * cs - 10, lab, fSmall, RGB(92, 58, 28));
-        textC(bx + bw + GO_MARGIN - 12, y0 + i * cs - 10, lab, fSmall, RGB(92, 58, 28));
+        textC(bx - GO_MARGIN + 12, y0 + i * cs - 10, lab, fSmall, RGB(214, 140, 120));
+        textC(bx + bw + GO_MARGIN - 12, y0 + i * cs - 10, lab, fSmall, RGB(214, 140, 120));
     }
     int r = cs * 46 / 100;
     for (int i = 0; i < n; i++)
@@ -1028,6 +1097,20 @@ static void goFreeCache(void) {
     goKey = 0;
 }
 
+/* Ky tu rune nho tam (cx, cy) ve bang net sang (6 kieu). */
+static void runeGlyph(int cx, int cy, int k) {
+    COLORREF c = RGB(147, 197, 253);
+    line(cx, cy - 7, cx, cy + 7, 2, c);
+    switch (k % 6) {
+        case 0: line(cx, cy - 7, cx + 6, cy - 2, 2, c); line(cx, cy - 1, cx + 6, cy + 4, 2, c); break;   /* F */
+        case 1: line(cx, cy - 7, cx + 6, cy - 3, 2, c); line(cx + 6, cy - 3, cx, cy, 2, c); line(cx, cy, cx + 6, cy + 7, 2, c); break;   /* R */
+        case 2: line(cx - 6, cy - 3, cx, cy + 3, 2, c); line(cx + 6, cy - 3, cx, cy + 3, 2, c); break;  /* Y */
+        case 3: line(cx, cy - 7, cx + 6, cy - 1, 2, c); line(cx, cy - 1, cx + 6, cy + 5, 2, c); line(cx, cy - 7, cx - 6, cy - 1, 2, c); break;
+        case 4: line(cx - 6, cy - 6, cx + 6, cy + 6, 2, c); line(cx + 6, cy - 6, cx - 6, cy + 6, 2, c); break;  /* X */
+        default: line(cx - 5, cy - 4, cx + 5, cy + 4, 2, c); break;
+    }
+}
+
 static void drawBoardArea(void) {
     const Chapter *ch = curCh();
     int style = storyBoard(ch->part)->style;
@@ -1042,19 +1125,18 @@ static void drawBoardArea(void) {
     COLORREF grid, bg;
 
     if (style == BOARD_STYLE_PAPER) {                          /* to giay vo co gay xoan */
-        int sx = bx - 56, sy = by - 42, sw = bw + 74, sh = bh + 56;
-        fill(sx + 8, sy + 10, sw, sh, RGB(120, 90, 60));         /* bong */
-        fill(sx, sy, sw, sh, RGB(255, 253, 245));
-        bg = RGB(255, 253, 245);
-        grid = RGB(160, 196, 232);
-        for (int x = sx + 22; x < sx + sw - 10; x += 26) {       /* lo xoan */
-            disc(x, sy + 12, 4, RGB(90, 90, 100));
-            ring(x, sy + 3, 7, 3, RGB(160, 160, 170));
-        }
-        line(bx - 14, sy + 20, bx - 14, sy + sh - 4, 2, RGB(248, 113, 113));   /* le do */
+        int sx = bx - 56, sy = by - 42, sw = bw + 74, sh = bh + 56;   /* to giay da cuu, mep chay sem */
+        fill(sx + 8, sy + 10, sw, sh, RGB(40, 24, 12));          /* bong */
+        fill(sx, sy, sw, sh, RGB(196, 160, 104));
+        fill(sx + 6, sy + 6, sw - 12, sh - 12, RGB(232, 210, 160));
+        bg = RGB(232, 210, 160);
+        grid = RGB(176, 136, 84);
+        rngState = 17;
+        for (int i = 0; i < 18; i++) disc(sx + rnd(sw), sy + rnd(sh), 6 + rnd(14), RGB(222, 196, 142));   /* vet loang */
+        disc(sx, sy, 22, RGB(120, 80, 40)); disc(sx + sw, sy + sh, 26, RGB(120, 80, 40));   /* goc chay */
         char b[200];
         snprintf(b, sizeof b, "%s  -  %s", storyText(ch->title), storyCharName(CH_YOU));
-        text(bx, sy + 16, b, fHand, RGB(37, 99, 235));
+        text(bx, sy + 14, b, fHand, RGB(92, 52, 24));
     } else if (style == BOARD_STYLE_WOOD) {
         bg = RGB(222, 177, 116);
         grid = RGB(110, 72, 36);
@@ -1067,10 +1149,16 @@ static void drawBoardArea(void) {
                 line(x, y + (x / 40 % 2 ? a : -a) / 2, x + 12, y + ((x + 12) / 40 % 2 ? a : -a) / 2, 1, RGB(206, 158, 98));
         }
     } else if (style == BOARD_STYLE_TOURNAMENT) {
-        bg = RGB(248, 250, 252);
-        grid = RGB(203, 213, 225);
-        roundBox(bx - 22, by - 22, bw + 44, bh + 44, 18, RGB(30, 64, 175), RGB(30, 64, 175), 0);
+        bg = RGB(70, 74, 88);                                     /* ban da khac rune */
+        grid = RGB(110, 190, 220);
+        roundBox(bx - 22, by - 22, bw + 44, bh + 44, 18, RGB(40, 42, 54), RGB(96, 165, 250), 2);
         fill(bx, by, bw, bh, bg);
+        rngState = 29;
+        for (int i = 0; i < 40; i++) disc(bx + rnd(bw), by + rnd(bh), 3 + rnd(10), RGB(78, 82, 96));   /* van da */
+        for (int k = 0; k < 6; k++) {                             /* ky tu rune (ve bang net) quanh vien */
+            runeGlyph(bx + (k + 1) * bw / 7, by - 12, k);
+            runeGlyph(bx + (k + 1) * bw / 7, by + bh + 12, 5 - k);
+        }
     } else {                                     /* (khong dung: Phan 4 ve o goBoard) */
         bg = RGB(248, 250, 252);
         grid = RGB(203, 213, 225);
@@ -1262,6 +1350,8 @@ static void giveUp(void) {
     sel = dlgChapter;
 }
 
+static void nameConfirm(void);
+
 static void doAction(int id) {
     if (id >= BTN_ROW0) {
         int i = id - BTN_ROW0;
@@ -1284,6 +1374,7 @@ static void doAction(int id) {
         case BTN_GIVEUP: if (!matchOver) { confirmQuit = 1; soundPlay(SND_MENU); } break;
         case BTN_QUIT_YES: giveUp(); break;
         case BTN_QUIT_NO: confirmQuit = 0; lastTick = GetTickCount(); break;
+        case BTN_NAME_OK: nameConfirm(); break;
     }
 }
 
@@ -1294,7 +1385,7 @@ static void onKey(int vk) {
         else if (vk == VK_LEFT || vk == 'A') { sel = (sel / 5 * 5 + STORY_CHAPTERS - 5) % STORY_CHAPTERS; soundPlay(SND_MENU); }
         else if (vk == VK_RIGHT || vk == 'D') { sel = (sel / 5 * 5 + 5) % STORY_CHAPTERS; soundPlay(SND_MENU); }
         else if (vk == VK_RETURN) doAction(BTN_PLAY);
-        else if (vk == VK_ESCAPE) DestroyWindow(hwnd);
+        else if (vk == VK_ESCAPE) running = 0;          /* ve sanh cho (cung cua so) */
     } else if (screen == SCR_DIALOG) {
         if (!dlgDone) {
             if (vk == VK_RETURN || vk == VK_SPACE) dlgAdvance();
@@ -1396,15 +1487,52 @@ static void storyLayout(HWND h) {
     offY = (int)((cr.bottom - LH * scale) / 2);
 }
 
-static void setStoryFullscreen(int on) {
-    on = on ? 1 : 0;
-    if (on != fullscreen) {
-        guiSetFullscreen(hwnd, on, &prevPlace);
-        fullscreen = on;
-    }
-    appFullscreen = on;
+static void toggleFullscreen(void) {
+    guiLobbyToggleFullscreen();                      /* cua so dung chung voi sanh cho */
     storyLayout(hwnd);
     InvalidateRect(hwnd, NULL, FALSE);
+}
+
+/* ---------------- man dat ten nhan vat chinh ---------------- */
+static void nameConfirm(void) {
+    char buf[NAME_LEN];
+    nameW[nameLen] = 0;
+    if (!WideCharToMultiByte(CP_UTF8, 0, nameW, -1, buf, sizeof buf, NULL, NULL)) buf[0] = 0;
+    storySetPlayerName(buf);                         /* bo trong -> giu ten cu */
+    storySave();
+    screen = SCR_SELECT;
+    hoverBtn = BTN_NONE;
+    soundPlay(SND_MENU);
+}
+
+static void nameChar(WCHAR c) {
+    if (c == 8) { if (nameLen > 0) nameLen--; return; }
+    int ok = c >= 32 && c != 127 && c != '|' && !(c >= 0x80 && c < 0xA0) && !(c >= 0x300 && c <= 0x36F)
+             && !(c >= 0xD800 && c <= 0xDFFF);
+    if (ok && nameLen < NAME_CHARS) nameW[nameLen++] = c;
+}
+
+static void drawName(void) {
+    backgroundDim(0, 0.55);
+    int pw = 720, ph = 330, px = (LW - pw) / 2, py = 170;
+    roundBox(px, py, pw, ph, 22, C_PANEL, PART_COLOR[0], 2);
+    textC(LW / 2, py + 28, tr(S_GUI_NAME_TITLE), fH1, C_TEXT);
+    char b[300];
+    snprintf(b, sizeof b, tr(S_GUI_NAME_HELP), storyPlayerName());
+    textC(LW / 2, py + 82, b, fSmall, C_MUTED);
+    int fx = px + 70, fy = py + 128, fw = pw - 140, fh = 64;
+    roundBox(fx, fy, fw, fh, 14, C_PANEL2, (GetTickCount() / 500) % 2 ? PART_COLOR[0] : C_LINE, 2);
+    char u[NAME_LEN];
+    nameW[nameLen] = 0;
+    if (!WideCharToMultiByte(CP_UTF8, 0, nameW, -1, u, sizeof u, NULL, NULL)) u[0] = 0;
+    if (nameLen) text(fx + 22, fy + 16, u, fH2, C_TEXT);
+    else text(fx + 22, fy + 18, storyPlayerName(), fBodyI, C_DIM);        /* goi y: ten hien tai */
+    if ((GetTickCount() / 500) % 2 == 0) {                                 /* con tro nhap nhay */
+        int cx = fx + 22 + (nameLen ? textW(u, fH2) + 3 : 0);
+        fill(cx, fy + 16, 3, 32, C_TEXT);
+    }
+    button(LW / 2 - 130, py + 230, 260, 56, tr(S_GUI_NAME_OK), BTN_NAME_OK, PART_COLOR[0], 1, 1);
+    hint(tr(S_GUI_HINT_NAME));
 }
 
 static void paint(HDC target) {
@@ -1421,7 +1549,8 @@ static void paint(HDC target) {
     IntersectClipRect(mem, 0, 0, LW, LH);
     dc = mem;
     hitCount = 0;
-    if (screen == SCR_SELECT) drawSelect();
+    if (screen == SCR_NAME) drawName();
+    else if (screen == SCR_SELECT) drawSelect();
     else if (screen == SCR_DIALOG) drawDialog();
     else drawMatch();
     ModifyWorldTransform(mem, NULL, MWT_IDENTITY);   /* chep anh dem theo diem anh that */
@@ -1463,11 +1592,22 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             onClick((int)(((short)LOWORD(lp) - offX) / scale), (int)(((short)HIWORD(lp) - offY) / scale));
             return 0;
         case WM_SYSKEYDOWN:                              /* Alt+Enter: doi toan man hinh */
-            if (wp == VK_RETURN) { setStoryFullscreen(!fullscreen); return 0; }
+            if (wp == VK_RETURN) { toggleFullscreen(); return 0; }
             break;
         case WM_KEYDOWN:
-            if (wp == VK_F11) { setStoryFullscreen(!fullscreen); return 0; }
+            if (wp == VK_F11) { toggleFullscreen(); return 0; }
+            if (screen == SCR_NAME) {                    /* Enter: dong y; Esc: giu ten cu */
+                if (wp == VK_RETURN) nameConfirm();
+                else if (wp == VK_ESCAPE) { nameLen = 0; nameConfirm(); }
+                return 0;
+            }
             onKey((int)wp);
+            return 0;
+        case WM_CHAR:
+            if (screen == SCR_NAME && wp != 13 && wp != 27) nameChar((WCHAR)wp);
+            return 0;
+        case WM_CLOSE:                                   /* nut X: ve sanh cho */
+            running = 0;
             return 0;
         case WM_AIDONE:
             if ((LONG)lp == aiToken && screen == SCR_MATCH && !matchOver) {
@@ -1479,61 +1619,24 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DESTROY:
             running = 0;
-            return 0;
+            break;
     }
-    return DefWindowProcW(h, msg, wp, lp);
+    return CallWindowProcW(hostProc, h, msg, wp, lp);   /* con lai: de sanh cho xu ly mac dinh */
 }
 
-static void setupScale(void) {
-    typedef BOOL (WINAPI *DpiFn)(void);
-    DpiFn fn = (DpiFn)(void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDPIAware");
-    if (fn) fn();
-    HDC s = GetDC(NULL);
-    double dpi = GetDeviceCaps(s, LOGPIXELSX) / 96.0;
-    ReleaseDC(NULL, s);
-    RECT wa;
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    double fitW = (wa.right - wa.left - 40) / (double)LW, fitH = (wa.bottom - wa.top - 60) / (double)LH;
-    scale = dpi;
-    if (scale > fitW) scale = fitW;
-    if (scale > fitH) scale = fitH;
-    if (scale < 0.5) scale = 0.5;
-}
-
-void guiStoryRun(void) {
-    HINSTANCE inst = GetModuleHandleW(NULL);
-    static int registered;
-    if (!registered) {
-        WNDCLASSW wc;
-        memset(&wc, 0, sizeof wc);
-        wc.lpfnWndProc = wndProc;
-        wc.hInstance = inst;
-        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
-        wc.lpszClassName = L"CaroStoryWindow";
-        RegisterClassW(&wc);
-        registered = 1;
-    }
-    setupScale();
+void guiStoryRun(HWND host) {
+    if (!host) return;
+    hwnd = host;
     makeFonts();
     storyLoad();
     sel = storyCleared() < STORY_CHAPTERS ? storyCleared() : STORY_CHAPTERS - 1;
-    screen = SCR_SELECT;
+    screen = SCR_NAME;                                   /* dat ten truoc (Esc / bo trong: giu ten cu) */
+    nameLen = 0;
     hoverBtn = BTN_NONE;
-
-    DWORD style = WS_OVERLAPPEDWINDOW;                   /* co gian / phong to duoc */
-    RECT r = { 0, 0, (LONG)(LW * scale), (LONG)(LH * scale) };
-    AdjustWindowRect(&r, style, FALSE);
-    int ww = r.right - r.left, wh = r.bottom - r.top;
-    RECT wa;
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    int x = wa.left + (wa.right - wa.left - ww) / 2, y = wa.top + (wa.bottom - wa.top - wh) / 2;
-    hwnd = CreateWindowW(L"CaroStoryWindow", W(tr(S_GUI_WINDOW_TITLE)), style, x, y, ww, wh, NULL, NULL, inst, NULL);
-    if (!hwnd) { freeFonts(); return; }
-    fullscreen = 0;
+    SetWindowTextW(hwnd, W(tr(S_GUI_WINDOW_TITLE)));
+    hostProc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)wndProc);
     storyLayout(hwnd);
-    if (appFullscreen) setStoryFullscreen(1);            /* mo toan man hinh (F11 de ra cua so) */
-    ShowWindow(hwnd, SW_SHOW);
+    InvalidateRect(hwnd, NULL, FALSE);
     SetForegroundWindow(hwnd);
     SetTimer(hwnd, TIMER_ID, 16, NULL);
     running = 1;
@@ -1542,13 +1645,12 @@ void guiStoryRun(void) {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+    KillTimer(hwnd, TIMER_ID);
     InterlockedIncrement(&aiToken);
     waitAi();
-    if (IsWindow(hwnd)) DestroyWindow(hwnd);
-    hwnd = NULL;
+    while (PeekMessageW(&m, hwnd, WM_AIDONE, WM_AIDONE, PM_REMOVE)) {}   /* bo ket qua may con sot */
+    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)hostProc);         /* tra cua so cho sanh cho */
     freeFonts();
     avatarFreeCache();
     goFreeCache();
-    /* bo cac thong diep con sot (vd WM_AIDONE) */
-    while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {}
 }

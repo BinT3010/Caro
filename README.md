@@ -82,32 +82,36 @@ Moi lan bam U xoa nuoc vua roi cua may **va** nuoc cua ban ngay truoc do, con tr
 de ban danh lai. Bam nhieu lan de lui nhieu nuoc; khong gioi han so lan, bang thong so hien so lan da dung.
 Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui duoc cac nuoc danh sau khi tai).
 
-### Cot truyen (cua so do hoa, choi voi may, offline)
-Menu chinh -> **Cot truyen** mo **1 cua so do hoa rieng** (Win32 + GDI, co san trong Windows, khong can cai them gi);
-trong luc do cua so console duoc an, dong cua so cot truyen thi console hien lai o menu chinh.
-"Duong den ngoi vuong caro" gom **20 chuong** chia 4 phan, moi chuong la 1 tran voi 1 doi thu co ten, tinh cach va chan dung rieng (ve minh hoa nua nguoi tren).
+### Cot truyen "Huyet Nguyet" - hanh trinh giai cuu cong chua (fantasy, choi voi may, offline)
+Sanh cho -> **Cot truyen** chay **ngay tren cua so sanh cho** (cung 1 cua so, khong mo cua so moi, console van an);
+Esc o man chon chuong / nut X thi quay lai sanh cho tren chinh cua so ay.
+Cot truyen: Hoa Long bat cong chua Lac Nhi ve Hac Long Son; **20 chuong = 20 dem truoc trang mau** (man chon chuong co
+dem nguoc "Dem N / 20"). Tan binh (ten nguoi choi dat) di qua Lang Khoi Dau -> Rung Suong Mu -> Vuong Do -> Hac Long Son,
+moi chuong la 1 tran caro voi 1 doi thu. Nut that: Ky si ao den chan duong la **cha** bi nguyen; **Dai phap su Khoi**
+cua trieu dinh la ke trieu hoi rong; **Hoa Long** von la than ho ve bi no le hoa. Chan dung 20 nhan vat ve vector
+(giap, ao choang phap su, mu trum, mu giap kin, mu phap su, tai soi, tai tien, vuong mien...; rieng Hoa Long co chan dung dau rong).
 Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti le man hinh (100%, 125%, 150%...).
 - **Man chon chuong**: danh sach 20 chuong (dau tich = da thang, o khoa = chua mo), ben phai la chan dung doi thu,
   kieu ban co, do kho, thoi gian, co duoc di lai khong, 1 cau trich loi thoai va thanh tien trinh.
-  Mui ten len/xuong (hoac nhap chuot) chon chuong, trai/phai nhay phan, Enter / nut "Vao chuong", Esc ve menu console.
-- **Man loi thoai** (kieu visual novel): canh nen theo phan (lop hoc, cong vien, khan phong quoc gia, thanh pho dem),
+  Mui ten len/xuong (hoac nhap chuot) chon chuong, trai/phai nhay phan, Enter / nut "Vao chuong", Esc ve sanh cho.
+- **Man loi thoai** (kieu visual novel): canh nen theo phan (lang le hoi den long, rung suong co ho va dom dom, vuong do tuong thanh co hieu, Hac Long Son trang mau dung nham),
   nguoi choi ben trai, doi thu ben phai, nguoi dang noi giu mau, nguoi nghe chuyen kieu tranh chi.
   Chu hien dan tung ky tu; Enter / Space / nhap chuot sang cau tiep, Esc hoac nut "Bo qua" toi cau cuoi.
 - **Man thi dau**: ban co theo tung phan:
   | Phan | Ban co |
   |---|---|
-  | 1 - Truong hoc | **Giay vo o li 30 hang x 20 cot** (gay xoan, le do, X muc xanh, O muc do) |
-  | 2 - Khu vuc | Ban go cau lac bo 15 x 15 |
-  | 3 - Quoc gia | Ban thi dau 15 x 15 |
-  | 4 - The gioi | **Ban go chuan quoc te**: 15 x 15 giao diem, 5 diem sao, toa do A-O / 1-15; **quan den / trang dat tai giao diem** (nguoi choi cam quan den, di truoc; may cam quan trang); **luat Gomoku chuan: chi DUNG 5 quan moi thang**, hang 6 quan tro len khong tinh (ca 2 ben, may cung danh theo luat nay) |
+  | 1 - Lang Khoi Dau | **Giay da cuu 30 hang x 20 cot** (mep chay sem, vet loang, X muc xanh, O muc do) |
+  | 2 - Rung Suong Mu | Ban go soi co 15 x 15 |
+  | 3 - Vuong Do | Ban da khac rune 15 x 15 (luoi sang xanh, rune quanh vien, X vang / O bang) |
+  | 4 - Hac Long Son | **Ban hac dien thach**: 15 x 15 giao diem, van dung nham, 5 diem sao, toa do A-O / 1-15; **quan den / trang dat tai giao diem** (nguoi choi cam quan den, di truoc; may cam quan trang); **luat Gomoku chuan: chi DUNG 5 quan moi thang**, hang 6 quan tro len khong tinh (ca 2 ben, may cung danh theo luat nay) |
   Nhap chuot vao o (hoac mui ten + Enter) de danh; o dang tro duoc to sang, nuoc vua danh co cham vang,
   duong thang nhap nhay. Khung ben phai: chan dung + dong ho tung ben (het gio la thua), so nuoc, trang thai
   ("Luot cua ban" / "... dang suy nghi"). May tinh nuoc o luong rieng nen cua so khong bi dung hinh.
   U / nut "Di lai" (chi Phan 1), Esc / nut "Bo tran" (hoi lai; Y = bo, Enter/Esc = danh tiep; bo tran khong tinh ket qua).
-- Luat "dung 5 quan" cua Phan 4 duoc giai thich trong loi thoai dau chuong 16 (HLV Quang + 1 cau meo), co nhan
+- Luat "dung 5 quan" cua Phan 4 ("Loi nguyen dung nam" cua ngon nui) duoc Kenji giai thich trong loi thoai dau chuong 16, co nhan
   "Luat: dung 5 quan moi thang" o man chon chuong / man VS / man thi dau; tao hang 6 quan thi game bao "khong tinh thang".
 - Thang thi mo khoa chuong sau; thua hoac hoa thi "Dau lai". Tran cot truyen duoc ghi vao Lich su dau.
-- Chon **Cot truyen** se hoi **ten nhan vat chinh** truoc khi mo cua so (Enter de trong / Esc: giu ten cu; lan dau mac dinh la ten nguoi choi 1 trong Cai dat).
+- Vao **Cot truyen**, man dau tien la **dat ten tan binh** ngay trong cua so (go duoc tieng Viet co dau; Enter = len duong; de trong / Esc: giu ten cu; lan dau mac dinh la ten nguoi choi 1 trong Cai dat).
 - Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N; `name=...`: ten nhan vat chinh).
 - Noi dung (nhan vat, chuong, loi thoai VI/EN, kieu ban cua tung phan) nam trong `story.c`. Chan dung 18 nhan vat duoc
   **ve bang code** trong `avatar.c` (duong cong, elip...; bang `LOOKS`: mau da, toc, mat, kieu toc, mat, mieng, ao,

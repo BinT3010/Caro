@@ -1121,10 +1121,27 @@ int guiLobbyRun(const char *const items[], int n) {
         DispatchMessageW(&m);
     }
     KillTimer(hwnd, TIMER_ID);
-    ShowWindow(hwnd, SW_HIDE);
-    if (con) { ShowWindow(con, SW_SHOW); SetForegroundWindow(con); }
     soundPlay(SND_START);
-    return chosen;
+    return chosen;                                  /* cua so van hien: xem guiLobbyHide / guiLobbyWindow */
+}
+
+void guiLobbyHide(void) {
+    if (hwnd) ShowWindow(hwnd, SW_HIDE);
+    HWND con = GetConsoleWindow();
+    if (con) { ShowWindow(con, SW_SHOW); SetForegroundWindow(con); }
+}
+
+HWND guiLobbyWindow(void) {
+    if (!hwnd) createWindow();
+    return hwnd;
+}
+
+void guiLobbyToggleFullscreen(void) {
+    if (!hwnd) return;
+    int on = !fullscreen;
+    guiSetFullscreen(hwnd, on, &prevPlace);
+    fullscreen = on;
+    appFullscreen = on;
 }
 
 void guiLobbyShutdown(void) {

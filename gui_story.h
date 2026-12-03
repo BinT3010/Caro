@@ -6,4 +6,7 @@
  * Luat choi: board.c, may: ai.c (aiChooseMoveGrid), noi dung: story.c, chan dung: avatar.c.
  */
 
-void guiStoryRun(void);     /* chay cho den khi nguoi choi dong cua so / bam Esc o man chon chuong */
+#include <windows.h>
+/* Chay cot truyen tren cua so host (cua so sanh cho): tam thay ham xu ly thong diep cua no, xong tra lai.
+ * Man dau tien la dat ten nhan vat chinh (Enter: dong y, Esc / bo trong: giu ten cu). */
+void guiStoryRun(HWND host);     /* chay cho den khi nguoi choi dong cua so / bam Esc o man chon chuong */

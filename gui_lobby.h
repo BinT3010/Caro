@@ -13,6 +13,12 @@
 /* Hien sanh cho voi n muc (muc cuoi la "Thoat"). Tra ve chi so muc duoc chon;
  * Esc hoac dong cua so = muc cuoi (Thoat). */
 int  guiLobbyRun(const char *const items[], int n);
+/* Sau khi chon: cua so sanh cho VAN HIEN. Muc dung man console thi goi guiLobbyHide() (an cua so,
+ * hien console); muc "Cot truyen" thi chay guiStoryRun(guiLobbyWindow()) ngay tren cung cua so. */
+void guiLobbyHide(void);
+HWND guiLobbyWindow(void);
+/* Doi toan man hinh <-> cua so cho cua so dung chung (ghi vao appFullscreen). */
+void guiLobbyToggleFullscreen(void);
 void guiLobbyShutdown(void);    /* huy cua so (goi khi thoat chuong trinh) */
 
 /* Dua cua so h vao / ra toan man hinh khong vien (phu ca thanh tac vu). prev giu vi tri cua so cu.

@@ -134,6 +134,11 @@ typedef enum {
     S_GUI_HINT_SELECT,
     S_GUI_HINT_DIALOG,
     S_GUI_HINT_MATCH,
+    S_STORY_NIGHT,
+    S_GUI_NAME_TITLE,
+    S_GUI_NAME_HELP,
+    S_GUI_NAME_OK,
+    S_GUI_HINT_NAME,
     S_COUNT
 } StrId;
 

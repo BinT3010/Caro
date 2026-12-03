@@ -117,18 +117,22 @@ static void typeUtf8(const char *s) {
     }
 }
 
-/* Cua so do hoa cua che do cot truyen (cung tien trinh voi game). */
-static HWND foundStory;
-static BOOL CALLBACK findStoryWnd(HWND h, LPARAM lp) {
-    DWORD p; char cls[64];
-    (void)lp;
-    GetWindowThreadProcessId(h, &p);
-    GetClassNameA(h, cls, sizeof cls);
-    if (p == pi.dwProcessId && strcmp(cls, "CaroStoryWindow") == 0) { foundStory = h; return FALSE; }
-    return TRUE;
+static HWND lobbyWindow(void);
+/* Cot truyen chay ngay tren cua so sanh cho (cung 1 cua so): dang o cot truyen khi tieu de la
+ * "Caro - Cốt truyện" / "Caro - Story". */
+static int titleIs(HWND h, const WCHAR *vi, const WCHAR *en) {
+    WCHAR t[100] = L"";
+    if (!h) return 0;
+    GetWindowTextW(h, t, 100);
+    return wcscmp(t, vi) == 0 || wcscmp(t, en) == 0;
 }
-static HWND storyWindow(void) { foundStory = NULL; EnumWindows(findStoryWnd, 0); return foundStory; }
+static HWND storyWindow(void) {
+    HWND h = lobbyWindow();
+    return titleIs(h, L"Caro - C\x1ED1t truy\x1EC7n", L"Caro - Story") && IsWindowVisible(h) ? h : NULL;
+}
 static void postKey(HWND h, WPARAM vk) { if (h) PostMessageW(h, WM_KEYDOWN, vk, 0); Sleep(120); }
+/* Go chu (Unicode) vao cua so do hoa nhu ban phim that: WM_CHAR tung ky tu. */
+static void postText(HWND h, const WCHAR *w) { while (h && *w) { PostMessageW(h, WM_CHAR, *w++, 0); Sleep(40); } Sleep(120); }
 
 /* Sanh cho la cua so do hoa rieng (lop "CaroLobbyWindow") cua game; trong luc no hien, console bi an.
  * Thu tu muc: 0 Van moi, 1 Cot truyen, 2 Tai van, 3 Lich su dau, 4 Cai dat, 5 Thoat. */
@@ -146,7 +150,8 @@ static HWND lobbyWindow(void) { foundLobby = NULL; EnumWindows(findLobbyWnd, 0);
 static int waitLobby(int ms) {
     for (int t = 0; t <= ms; t += 50) {
         HWND h = lobbyWindow();
-        if (h && IsWindowVisible(h) && !IsWindowVisible(GetConsoleWindow())) { Sleep(150); return 1; }
+        if (h && IsWindowVisible(h) && !IsWindowVisible(GetConsoleWindow())
+            && titleIs(h, L"Caro - S\x1EA3nh ch\x1EDD", L"Caro - Lobby")) { Sleep(150); return 1; }
         Sleep(50);
     }
     return 0;
@@ -450,56 +455,51 @@ int main(int argc, char **argv) {
     waitFor("Về menu!", 3000);
     key('n'); waitLobby(3000);
 
-    /* ================= G. Cot truyen (cua so do hoa) ================= */
-    logp("\n=== G. COT TRUYEN (CUA SO DO HOA) ===\n");
-    lobbyPick(1);
-    check("Chon 'Cốt truyện' -> hoi ten nhan vat chinh truoc (mac dinh \"An\")", waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000)
-          && onScreen("Người chơi X: ") && onScreen("nhân vật chính trong cốt truyện") && !storyWindow());
-    typeUtf8("Minh Châu"); enter();
-    check("Ten nhan vat chinh 'Minh Châu' hien lai", waitFor("Người chơi X: Minh Châu", 1500));
+    /* ================= G. Cot truyen (cung cua so voi sanh cho) ================= */
+    logp("\n=== G. COT TRUYEN (CUNG CUA SO SANH CHO) ===\n");
+    waitLobby(3000);
+    lobbyKey(VK_DOWN); lobbyKey(VK_RETURN);                /* muc 1: Cot truyen */
     HWND sw = NULL;
     for (int t = 0; t < 50 && !sw; t++) { Sleep(100); sw = storyWindow(); }
-    check("Chon 'Cốt truyện' -> mo cua so do hoa", sw != NULL);
-    Sleep(300);
-    check("Cua so cot truyen hien, cua so console an", sw && IsWindowVisible(sw) && !IsWindowVisible(GetConsoleWindow()));
-    {
-        WCHAR t[100] = L"";
-        if (sw) GetWindowTextW(sw, t, 100);
-        check("Tieu de cua so 'Caro - Cốt truyện'", wcscmp(t, L"Caro - C\x1ED1t truy\x1EC7n") == 0);
-        RECT rc = { 0, 0, 0, 0 };
-        if (sw) GetClientRect(sw, &rc);
-        check("Vung ve dung ti le 1200 x 720", rc.right > 0 && abs((int)(rc.right * 720 - rc.bottom * 1200)) <= 1200 * 2);
-    }
-    /* man chon chuong -> loi thoai -> bo qua -> vao tran -> danh 1 nuoc -> bo tran -> dong cua so */
-    postKey(sw, VK_RETURN); Sleep(500);
-    postKey(sw, VK_ESCAPE); Sleep(300);
-    postKey(sw, VK_RETURN); Sleep(800);
-    postKey(sw, VK_RETURN); Sleep(1500);                  /* X vao giua giay vo, may danh lai */
-    postKey(sw, VK_ESCAPE); Sleep(300);
-    postKey(sw, VK_RETURN); Sleep(300);                   /* Enter o hop hoi = danh tiep */
-    check("Cua so van chay sau khi danh va huy hop bo tran", sw && IsWindow(sw));
-    postKey(sw, VK_ESCAPE); Sleep(300);
-    postKey(sw, 'Y'); Sleep(500);                         /* Y = bo tran -> ve man chon chuong */
-    postKey(sw, VK_ESCAPE);                               /* Esc o man chon chuong = dong cua so */
-    int closed = 0;
-    for (int t = 0; t < 40 && !closed; t++) { Sleep(100); closed = !IsWindow(sw); }
-    check("Esc o man chon chuong -> dong cua so cot truyen", closed);
-    check("Dong cua so cot truyen -> ve sanh cho", waitLobby(3000));
+    check("Chon 'Cốt truyện' -> chay ngay tren cua so sanh cho (cung 1 cua so), console van an",
+          sw != NULL && sw == lobbyWindow() && !IsWindowVisible(GetConsoleWindow()));
+    check("Tieu de cua so doi thanh 'Caro - Cốt truyện'", sw != NULL);
+    /* man dat ten trong cua so: go "Minh Châu" + Enter */
+    postText(sw, L"Minh Ch\x00E2u");
+    postKey(sw, VK_RETURN); Sleep(300);
     {
         char buf[300];
         readAll("caro_story.txt", buf, sizeof buf);
-        check("File tien trinh luu ten nhan vat chinh, bo tran khong mo khoa chuong",
-              strstr(buf, "name=Minh Châu\n") != NULL && strstr(buf, "cleared=0\n") != NULL);
+        check("Dat ten trong cua so: luu 'Minh Châu' vao tien trinh", strstr(buf, "name=Minh Châu\n") != NULL);
     }
-    lobbyPick(1);
-    check("Vao lai cot truyen: hoi ten, khong hien chu 'mặc định'", waitFor("Người chơi X: ", 2000) && !seenNow("mặc định \""));
-    esc();                                                /* giu ten */
+    /* man chon chuong -> loi thoai -> bo qua -> vao tran -> danh 1 nuoc -> bo tran -> ve sanh cho */
+    postKey(sw, VK_RETURN); Sleep(500);
+    postKey(sw, VK_ESCAPE); Sleep(300);
+    postKey(sw, VK_RETURN); Sleep(800);
+    postKey(sw, VK_RETURN); Sleep(1500);                  /* X vao giua to giay da, may danh lai */
+    postKey(sw, VK_ESCAPE); Sleep(300);
+    postKey(sw, VK_RETURN); Sleep(300);                   /* Enter o hop hoi = danh tiep */
+    check("Cua so van chay sau khi danh va huy hop bo tran", sw && IsWindow(sw) && storyWindow() == sw);
+    postKey(sw, VK_ESCAPE); Sleep(300);
+    postKey(sw, 'Y'); Sleep(500);                         /* Y = bo tran -> ve man chon chuong */
+    postKey(sw, VK_ESCAPE);                               /* Esc o man chon chuong = ve sanh cho */
+    check("Esc o man chon chuong -> ve sanh cho tren cung cua so", waitLobby(3000) && lobbyWindow() == sw);
+    {
+        char buf[300];
+        readAll("caro_story.txt", buf, sizeof buf);
+        check("Bo tran khong mo khoa chuong", strstr(buf, "cleared=0\n") != NULL);
+    }
+    lobbyKey(VK_DOWN); lobbyKey(VK_RETURN);
     sw = NULL;
     for (int t = 0; t < 50 && !sw; t++) { Sleep(100); sw = storyWindow(); }
-    postKey(sw, VK_ESCAPE);
-    closed = 0;
-    for (int t = 0; t < 40 && !closed; t++) { Sleep(100); closed = !IsWindow(sw); }
-    check("Esc giu ten -> mo cua so cot truyen, Esc dong lai", sw != NULL && closed && waitLobby(3000));
+    postKey(sw, VK_ESCAPE); Sleep(300);                   /* Esc o man dat ten = giu ten */
+    postKey(sw, VK_ESCAPE);                               /* Esc o man chon chuong = ve sanh cho */
+    {
+        int back = waitLobby(3000);
+        char buf[300];
+        readAll("caro_story.txt", buf, sizeof buf);
+        check("Vao lai: Esc giu ten 'Minh Châu', Esc ve sanh cho", sw != NULL && back && strstr(buf, "name=Minh Châu\n") != NULL);
+    }
 
     /* ================= E. Lich su, Cai dat, Thoat ================= */
     logp("\n=== E. LICH SU, CAI DAT, THOAT ===\n");
