@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
           && onScreen("Tải ván") && onScreen("Lịch sử đấu") && onScreen("Cài đặt") && onScreen("Thoát"));
     check("Dong huong dan menu co dau", onScreen("W/S hoặc mũi tên: chọn    Enter: đồng ý    Esc: quay lại"));
     check("Sanh cho: the SANH CHO + THANH TICH + cau gioi thieu + dong trang thai",
-          onScreen("SẢNH CHỜ") && onScreen("THÀNH TÍCH") && onScreen("Nối 5 quân liên tiếp để chiến thắng")
+          onScreen("SẢNH CHỜ") && onScreen("THÀNH TÍCH") && onScreen("Rút kiếm, hạ rồng: nối 5 quân để chiến thắng")
           && onScreen("Âm thanh:") && onScreen("Ngôn ngữ: Tiếng Việt"));
     check("Sanh cho: dong ten 2 nguoi choi mac dinh + ban co mini (day X thang)",
           onScreen(" vs ") && onScreen("·"));
@@ -445,7 +445,7 @@ int main(int argc, char **argv) {
     esc();
     check("Menu chinh bang tieng Anh", waitFor("New Game", 2000) && onScreen("Load Game") && onScreen("Match History")
           && onScreen("Settings") && onScreen("Exit") && onScreen("W/S or arrow keys: select    Enter: OK    Esc: back"));
-    check("Sanh cho tieng Anh", onScreen("LOBBY") && onScreen("RECORD") && onScreen("Connect five in a row to win")
+    check("Sanh cho tieng Anh", onScreen("LOBBY") && onScreen("RECORD") && onScreen("slay the dragon: connect five to win")
           && onScreen("Sound:") && onScreen("Language: English"));
     {
         char buf[500]; readAll("caro_settings.cfg", buf, sizeof buf);

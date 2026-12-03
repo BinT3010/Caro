@@ -115,7 +115,7 @@ static const char *const VI[S_COUNT] = {
     [S_DEFAULT_PLAYER2] = "Người chơi 2",
 
     [S_LOBBY_TITLE] = "SẢNH CHỜ",
-    [S_LOBBY_TAGLINE] = "C A R O  •  Nối 5 quân liên tiếp để chiến thắng",
+    [S_LOBBY_TAGLINE] = "C A R O  •  Rút kiếm, hạ rồng: nối 5 quân để chiến thắng",
     [S_LOBBY_RECORD] = "THÀNH TÍCH",
     [S_LOBBY_TOTAL] = "Tổng số ván đã đấu: %d",
     [S_LOBBY_SCORE] = "X thắng %d  O thắng %d  Hòa %d",
@@ -237,7 +237,7 @@ static const char *const EN[S_COUNT] = {
     [S_DEFAULT_PLAYER2] = "Player 2",
 
     [S_LOBBY_TITLE] = "LOBBY",
-    [S_LOBBY_TAGLINE] = "C A R O  •  Connect five in a row to win",
+    [S_LOBBY_TAGLINE] = "C A R O  •  Draw your sword, slay the dragon: connect five to win",
     [S_LOBBY_RECORD] = "RECORD",
     [S_LOBBY_TOTAL] = "Total games played: %d",
     [S_LOBBY_SCORE] = "X wins %d  O wins %d  Draws %d",
