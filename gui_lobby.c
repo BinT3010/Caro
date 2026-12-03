@@ -938,25 +938,32 @@ static void paint(HDC target) {
     DeleteDC(mem);
 }
 
-/* Bat / tat toan man hinh khong vien (phu ca thanh tac vu) tren man hinh dang chua cua so. */
-static void setFullscreen(int on) {
-    LONG st = GetWindowLongW(hwnd, GWL_STYLE);
-    if (on && !fullscreen) {
+void guiSetFullscreen(HWND h, int on, WINDOWPLACEMENT *prev) {
+    LONG st = GetWindowLongW(h, GWL_STYLE);
+    if (on) {
         MONITORINFO mi;
         mi.cbSize = sizeof mi;
-        prevPlace.length = sizeof prevPlace;
-        GetWindowPlacement(hwnd, &prevPlace);
-        if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi)) return;
-        SetWindowLongW(hwnd, GWL_STYLE, (st & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
-        SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+        prev->length = sizeof *prev;
+        GetWindowPlacement(h, prev);
+        if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) return;
+        SetWindowLongW(h, GWL_STYLE, (st & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+        SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
                      mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-        fullscreen = 1;
-    } else if (!on && fullscreen) {
-        SetWindowLongW(hwnd, GWL_STYLE, (st & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
-        SetWindowPlacement(hwnd, &prevPlace);
-        SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-        fullscreen = 0;
+    } else {
+        SetWindowLongW(h, GWL_STYLE, (st & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+        if (prev->length == sizeof *prev) SetWindowPlacement(h, prev);
+        SetWindowPos(h, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     }
+}
+
+/* Bat / tat toan man hinh cho sanh cho; ghi nho vao appFullscreen (cot truyen + console theo). */
+static void setFullscreen(int on) {
+    on = on ? 1 : 0;
+    if (on != fullscreen) {
+        guiSetFullscreen(hwnd, on, &prevPlace);
+        fullscreen = on;
+    }
+    appFullscreen = on;
     updateLayout();
     InvalidateRect(hwnd, NULL, FALSE);
 }
@@ -1100,8 +1107,7 @@ int guiLobbyRun(const char *const items[], int n) {
     SetWindowTextW(hwnd, Wc(tr(S_LOBBY_WINDOW_TITLE)));
     HWND con = GetConsoleWindow();
     if (con) ShowWindow(con, SW_HIDE);
-    static int first = 1;
-    if (first) { first = 0; setFullscreen(1); }     /* lan dau: mo toan man hinh */
+    if (fullscreen != appFullscreen) setFullscreen(appFullscreen);   /* theo lua chon chung (F11 o man khac) */
     ShowWindow(hwnd, (!fullscreen && IsZoomed(hwnd)) ? SW_SHOWMAXIMIZED : SW_SHOW);
     SetForegroundWindow(hwnd);
     updateLayout();

@@ -14,3 +14,8 @@
  * Esc hoac dong cua so = muc cuoi (Thoat). */
 int  guiLobbyRun(const char *const items[], int n);
 void guiLobbyShutdown(void);    /* huy cua so (goi khi thoat chuong trinh) */
+
+/* Dua cua so h vao / ra toan man hinh khong vien (phu ca thanh tac vu). prev giu vi tri cua so cu.
+ * Dung chung cho sanh cho va cua so cot truyen. */
+#include <windows.h>
+void guiSetFullscreen(HWND h, int on, WINDOWPLACEMENT *prev);

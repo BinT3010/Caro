@@ -212,6 +212,7 @@ int main(int argc, char **argv) {
     STARTUPINFOA si;
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     char cmd[MAX_PATH]; snprintf(cmd, sizeof cmd, "\"%s\"", exe);
+    SetEnvironmentVariableA("CARO_NO_FULLSCREEN", "1");   /* test o che do cua so (vi tri / kich thuoc co dinh) */
     if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &pi)) {
         logp("Khong chay duoc %s (loi %lu)\n", exe, GetLastError()); return 2;
     }

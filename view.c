@@ -1,7 +1,14 @@
+#ifndef WINVER
+#define WINVER 0x0501              /* MonitorFromWindow / GetMonitorInfo */
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0501
+#endif
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS /* Visual Studio: bo canh bao fopen/sscanf */
 #endif
 #include <windows.h>
+#include <stdarg.h>
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
@@ -71,8 +78,11 @@ static void printRepeat(int x, int y, const char *s, int n) {
     printAt(x, y, buf);
 }
 
+static int conOffX, conOffY;            /* lech de dat khung man hinh giua console toan man hinh */
+static int conFull;                     /* console dang toan man hinh */
+
 void goToXY(int x, int y) {
-    COORD coord = { (short)x, (short)y };
+    COORD coord = { (short)(x + conOffX), (short)(y + conOffY) };
     SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
 }
 
@@ -145,7 +155,234 @@ void fixConsole(void) {
     SetWindowLong(consoleWindow, GWL_STYLE, style);
 }
 
+static int resizeConsoleRaw(int width, int height);
+
+/* Ghi nhat ky toan man hinh khi dat bien moi truong CARO_FS_LOG=<file> (de kiem tra). */
+static void fsLog(const char *fmt, ...) {
+    const char *p = getenv("CARO_FS_LOG");
+    if (!p) return;
+    FILE *f = fopen(p, "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
+
 void resizeConsole(int width, int height) {
+    if (conFull) return;                        /* toan man hinh: kich thuoc do consoleFullscreen quyet */
+    resizeConsoleRaw(width, height);
+}
+
+/* ---------- console toan man hinh ----------
+ * Dung che do toan man hinh cua chinh conhost (SetConsoleDisplayMode: phu ca thanh tac vu), chon
+ * co chu lon nhat de khung SCREEN_W x SCREEN_H van vua man hinh, roi dat noi dung vao giua.
+ * F11 trong console do conhost tu xu ly -> consolePollFullscreen() phat hien va sap xep lai. */
+#define CON_FULLSCREEN 1                        /* CONSOLE_FULLSCREEN_MODE */
+#define CON_WINDOWED 2                          /* CONSOLE_WINDOWED_MODE */
+static FontInfoEx savedFont;
+static int savedOk;
+
+static int isClassicConsole(HWND w) {
+    char cls[64] = "";
+    return w && GetClassNameA(w, cls, sizeof cls) && strcmp(cls, "ConsoleWindowClass") == 0;
+}
+
+static int displayModeFull(void) {              /* conhost dang o che do toan man hinh? */
+    typedef BOOL (WINAPI *GM)(LPDWORD);
+    static GM gm;
+    static int tried;
+    if (!tried) { tried = 1; gm = (GM)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetConsoleDisplayMode"); }
+    DWORD m = 0;
+    return gm && gm(&m) && (m & CON_FULLSCREEN);
+}
+
+static int setDisplayMode(int mode) {
+    typedef BOOL (WINAPI *SM)(HANDLE, DWORD, PCOORD);
+    SM sm = (SM)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetConsoleDisplayMode");
+    COORD c = { 0, 0 };
+    return sm && sm(GetStdHandle(STD_OUTPUT_HANDLE), (DWORD)mode, &c);
+}
+
+static COORD setFontPx(HANDLE h, int px) {
+    HMODULE k32 = GetModuleHandleA("kernel32.dll");
+    FontFn getFont = (FontFn)(void (*)(void))GetProcAddress(k32, "GetCurrentConsoleFontEx");
+    FontFn setFont = (FontFn)(void (*)(void))GetProcAddress(k32, "SetCurrentConsoleFontEx");
+    COORD none = { 0, 0 };
+    if (!getFont || !setFont) return none;
+    FontInfoEx fi;
+    memset(&fi, 0, sizeof fi);
+    fi.cbSize = sizeof fi;
+    if (!getFont(h, FALSE, &fi)) return none;
+    fi.nFont = 0;
+    fi.dwFontSize.X = 0;
+    fi.dwFontSize.Y = (SHORT)px;
+    fi.FontFamily = FF_DONTCARE;
+    fi.FontWeight = FW_NORMAL;
+    wcscpy(fi.FaceName, L"Consolas");
+    setFont(h, FALSE, &fi);
+    memset(&fi, 0, sizeof fi);
+    fi.cbSize = sizeof fi;
+    if (!getFont(h, FALSE, &fi)) return none;
+    COORD c = fi.dwFontSize;
+    if (c.X <= 0) {                             /* mot so ban chi tra chieu cao: hoi kich thuoc o chu */
+        typedef COORD (WINAPI *SizeFn)(HANDLE, DWORD);
+        SizeFn fs = (SizeFn)(void (*)(void))GetProcAddress(k32, "GetConsoleFontSize");
+        if (fs) c = fs(h, fi.nFont);
+    }
+    return c;
+}
+
+/* Kich thuoc vung nhin thay (cot x dong); doi conhost tinh xong (on dinh 2 lan doc). */
+static COORD stableView(HANDLE h) {
+    COORD last = { 0, 0 };
+    for (int i = 0; i < 20; i++) {
+        CONSOLE_SCREEN_BUFFER_INFO c;
+        COORD v = { 0, 0 };
+        if (GetConsoleScreenBufferInfo(h, &c)) {
+            v.X = (SHORT)(c.srWindow.Right - c.srWindow.Left + 1);
+            v.Y = (SHORT)(c.srWindow.Bottom - c.srWindow.Top + 1);
+        }
+        if (i > 0 && v.X == last.X && v.Y == last.Y) return v;
+        last = v;
+        Sleep(40);
+    }
+    return last;
+}
+
+/* Ban chup khung SCREEN_W x SCREEN_H dang hien + vi tri con tro (tuong doi khung). Chup lien tuc luc cho
+ * phim: khi conhost tu doi che do (F11) no da dan lai chu theo be ngang moi -> dung ban chup truoc do. */
+static CHAR_INFO snap[SCREEN_W * SCREEN_H];
+static COORD snapCur;
+static int snapOk;
+
+static void takeSnapshot(void) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    COORD ksz = { SCREEN_W, SCREEN_H }, k0 = { 0, 0 };
+    SMALL_RECT kr = { (SHORT)conOffX, (SHORT)conOffY, (SHORT)(conOffX + SCREEN_W - 1), (SHORT)(conOffY + SCREEN_H - 1) };
+    snapOk = ReadConsoleOutputW(h, snap, ksz, k0, &kr) != 0;
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    snapCur.X = snapCur.Y = 0;
+    if (GetConsoleScreenBufferInfo(h, &csbi)) { snapCur.X = (SHORT)(csbi.dwCursorPosition.X - conOffX); snapCur.Y = (SHORT)(csbi.dwCursorPosition.Y - conOffY); }
+}
+
+static void applyFullscreen(int on, int useSnapshot);
+
+void consoleFullscreen(int on) { applyFullscreen(on, 0); }
+
+static void applyFullscreen(int on, int useSnapshot) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    HWND w = GetConsoleWindow();
+    if (!isClassicConsole(w)) return;           /* Windows Terminal: khong dieu khien duoc font / cua so */
+    on = on ? 1 : 0;
+    /* giu lai noi dung dang hien de dat lai dung cho moi (hoac dung ban chup truoc khi conhost doi) */
+    if (!useSnapshot || !snapOk) takeSnapshot();
+    COORD ksz = { SCREEN_W, SCREEN_H }, k0 = { 0, 0 };
+    int kept = snapOk;
+    COORD cur = snapCur;
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    if (!savedOk) {
+        memset(&savedFont, 0, sizeof savedFont);
+        savedFont.cbSize = sizeof savedFont;
+        FontFn getFont = (FontFn)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetCurrentConsoleFontEx");
+        if (getFont && getFont(h, FALSE, &savedFont)) savedOk = 1;
+    }
+    if (on) {
+        MONITORINFO mi;
+        mi.cbSize = sizeof mi;
+        if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi)) return;
+        int mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        HDC sdc = GetDC(NULL);
+        double dpi = GetDeviceCaps(sdc, LOGPIXELSY) / 96.0;   /* co chu console tinh theo 96 dpi */
+        ReleaseDC(NULL, sdc);
+        if (dpi < 1) dpi = 1;
+        /* conhost chi tinh lai vung nhin theo co chu khi VAO toan man hinh -> dang toan man hinh (vd F11
+         * cua conhost) thi ra cua so truoc, doi chu, roi moi vao lai */
+        if (displayModeFull()) { setDisplayMode(CON_WINDOWED); Sleep(60); }
+        int px = (int)(mh / (SCREEN_H * dpi));
+        for (; px >= 8; px--) {                 /* chu lon nhat ma SCREEN_W x SCREEN_H o van vua man hinh */
+            COORD cell = setFontPx(h, px);
+            if (cell.X > 0 && cell.Y > 0 && (int)(cell.X * dpi + 0.99) * SCREEN_W <= mw && (int)(cell.Y * dpi + 0.99) * SCREEN_H <= mh) break;
+        }
+        if (!setDisplayMode(CON_FULLSCREEN)) {
+            fsLog("SetConsoleDisplayMode(full) loi %lu", GetLastError());
+            return;
+        }
+        COORD v = stableView(h);
+        for (; (v.X < SCREEN_W || v.Y < SCREEN_H) && px > 8; px--) {   /* con thieu: thu chu nho hon */
+            setDisplayMode(CON_WINDOWED);
+            setFontPx(h, px - 1);
+            setDisplayMode(CON_FULLSCREEN);
+            v = stableView(h);
+        }
+        if (v.X < SCREEN_W) v.X = SCREEN_W;
+        if (v.Y < SCREEN_H) v.Y = SCREEN_H;
+        SetConsoleScreenBufferSize(h, v);       /* bo dem = vung nhin -> khong thanh cuon */
+        SMALL_RECT vr = { 0, 0, (SHORT)(v.X - 1), (SHORT)(v.Y - 1) };
+        SetConsoleWindowInfo(h, TRUE, &vr);
+        conOffX = (v.X - SCREEN_W) / 2;
+        conOffY = (v.Y - SCREEN_H) / 2;
+        conFull = 1;
+        fsLog("full: px=%d view=%dx%d off=%d,%d", px, v.X, v.Y, conOffX, conOffY);
+    } else {
+        if (displayModeFull()) setDisplayMode(CON_WINDOWED);
+        if (savedOk) {
+            FontFn setFont = (FontFn)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetCurrentConsoleFontEx");
+            FontInfoEx fi = savedFont;
+            if (setFont) setFont(h, FALSE, &fi);
+        }
+        conOffX = conOffY = 0;
+        conFull = 0;
+        for (int t = 0; t < 8; t++) {               /* conhost con dang doi che do: dat lai toi khi dung 90 x 30 */
+            resizeConsoleRaw(SCREEN_W, SCREEN_H);
+            COORD v = stableView(h);
+            if (v.X == SCREEN_W && v.Y == SCREEN_H) break;
+            Sleep(80);
+        }
+        RECT wr, wa;
+        GetWindowRect(w, &wr);
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        SetWindowPos(w, NULL, wa.left + (wa.right - wa.left - (wr.right - wr.left)) / 2, wa.top + (wa.bottom - wa.top - (wr.bottom - wr.top)) / 2,
+                     0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        fsLog("window mode");
+    }
+    /* xoa ca bo dem roi chep lai noi dung cu vao dung cho moi */
+    if (GetConsoleScreenBufferInfo(h, &csbi)) {
+        DWORD n, size = (DWORD)csbi.dwSize.X * (DWORD)csbi.dwSize.Y;
+        COORD o = { 0, 0 };
+        FillConsoleOutputCharacterW(h, L' ', size, o, &n);
+        FillConsoleOutputAttribute(h, 7, size, o, &n);
+    }
+    if (kept) {
+        SMALL_RECT nr = { (SHORT)conOffX, (SHORT)conOffY, (SHORT)(conOffX + SCREEN_W - 1), (SHORT)(conOffY + SCREEN_H - 1) };
+        WriteConsoleOutputW(h, snap, ksz, k0, &nr);
+    }
+    COORD nc = { (SHORT)(cur.X + conOffX), (SHORT)(cur.Y + conOffY) };
+    SetConsoleCursorPosition(h, nc);
+}
+
+void consoleSyncFullscreen(void) {
+    if (appFullscreen != conFull) consoleFullscreen(appFullscreen);
+}
+
+/* Goi trong vong cho phim: nguoi choi bam F11 / Alt+Enter thi conhost tu doi che do -> sap xep lai. */
+void consolePollFullscreen(void) {
+    HWND w = GetConsoleWindow();
+    if (!isClassicConsole(w)) return;
+    int full = displayModeFull();
+    if (full != conFull) {
+        appFullscreen = full;
+        applyFullscreen(full, 1);               /* dung ban chup luc truoc khi bam F11 */
+    } else {
+        static DWORD last;
+        DWORD now = GetTickCount();
+        if (now - last > 150) { last = now; takeSnapshot(); }   /* chup lai thuong xuyen (re: 2700 o) */
+    }
+}
+
+static int resizeConsoleRaw(int width, int height) {
     HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
     /* Thu nho cua so truoc, doi bo dem, roi moi phong cua so: tranh loi khi bo dem < cua so */
     SMALL_RECT tiny = { 0, 0, 1, 1 };
@@ -153,7 +390,7 @@ void resizeConsole(int width, int height) {
     COORD coord = { (short)width, (short)height };
     SetConsoleScreenBufferSize(hConsole, coord);
     SMALL_RECT rect = { 0, 0, (short)(width - 1), (short)(height - 1) };
-    SetConsoleWindowInfo(hConsole, TRUE, &rect);
+    return SetConsoleWindowInfo(hConsole, TRUE, &rect) != 0;
 }
 
 /* ================= man hinh choi ================= */

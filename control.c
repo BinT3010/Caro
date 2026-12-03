@@ -49,6 +49,7 @@ static int readKey(int inGame) {
                 if (s != shown) { shown = s; drawTime(); }
             }
             Sleep(30);
+            consolePollFullscreen();           /* F11 / Alt+Enter: conhost tu doi toan man hinh */
         }
         if (inGame && turnClockExpired(nowMs())) return KEY_TIMEOUT;   /* bam phim khi vua het gio */
         int c = _getch();
@@ -61,6 +62,10 @@ static int readKey(int inGame) {
                 case 77: return KEY_RIGHT;
                 case 73: return KEY_PGUP;
                 case 81: return KEY_PGDN;
+                case 133:                      /* F11: doi toan man hinh <-> cua so */
+                    appFullscreen = !appFullscreen;
+                    consoleFullscreen(appFullscreen);
+                    continue;
                 default: continue;
             }
         }
@@ -84,6 +89,11 @@ static unsigned readWideChar(void) {
         DWORD n = 0;
         if (!ReadConsoleInputW(h, &r, 1, &n)) return KEY_ESC;
         if (n == 0 || r.EventType != KEY_EVENT || !r.Event.KeyEvent.bKeyDown) continue;
+        if (r.Event.KeyEvent.wVirtualKeyCode == VK_F11) {          /* F11 ca khi dang go chu */
+            appFullscreen = !appFullscreen;
+            consoleFullscreen(appFullscreen);
+            continue;
+        }
         unsigned ch = r.Event.KeyEvent.uChar.UnicodeChar;
         if (ch != 0) return ch;
     }
@@ -646,6 +656,7 @@ static void storyMenu(void) {
     guiStoryRun();
     if (con) {
         ShowWindow(con, SW_SHOW);
+        consoleSyncFullscreen();               /* F11 trong cua so cot truyen cung doi console */
         SetForegroundWindow(con);
     }
     while (_kbhit()) _getch();                 /* bo phim bam trong luc o cua so do hoa */
@@ -657,7 +668,9 @@ void mainMenu(void) {
         /* tao lai moi lan: ngon ngu co the vua doi trong Cai dat */
         const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_STORY), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
-        switch (guiLobbyRun(items, 6)) {         /* sanh cho do hoa (gui_lobby.c) */
+        int pick = guiLobbyRun(items, 6);        /* sanh cho do hoa (gui_lobby.c) */
+        consoleSyncFullscreen();                 /* F11 o sanh cho cung doi console */
+        switch (pick) {
             case 0: newGameMenu(); break;
             case 1: storyMenu(); break;
             case 2: loadFromMenu(); break;

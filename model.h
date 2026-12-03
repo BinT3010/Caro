@@ -47,6 +47,7 @@ extern int winCount;        /* so o trong duong thang (0 neu chua thang) */
 extern int winX[BOARD_SIZE], winY[BOARD_SIZE]; /* dong/cot cac o thang */
 extern Session session;
 extern Settings settings;
+extern int appFullscreen;   /* 1: game toan man hinh (sanh cho, cot truyen, console); F11 doi */
 
 int  playerIndex(int mark);          /* 1 -> 0, -1 -> 1 */
 void resetData(void);                /* ban co moi, giu nguyen session */

@@ -1,3 +1,6 @@
+#ifndef WINVER
+#define WINVER 0x0501
+#endif
 /* ===================== GUI_STORY: cua so do hoa cho che do cot truyen =====================
  * Ve bang GDI len 1 anh dem (double buffer) kich thuoc logic LW x LH roi phong theo DPI
  * (SetWorldTransform) nen chu va hinh deu net tren man hinh 100% / 125% / 150%...
@@ -14,6 +17,7 @@
 #include <string.h>
 #include <wchar.h>
 #include <stdlib.h>
+#include "gui_lobby.h"
 #include "gui_story.h"
 #include "story.h"
 #include "board.h"
@@ -47,6 +51,9 @@ enum {                          /* nut bam (id) */
 static HWND hwnd;
 static int running;
 static double scale = 1.0;
+static int offX, offY;                  /* goc khung LW x LH trong cua so (nam giua khi co gian) */
+static int fullscreen;
+static WINDOWPLACEMENT prevPlace;
 static HDC dc;                  /* DC cua anh dem dang ve */
 static HFONT fTitle, fH1, fH2, fBody, fBodyI, fSmall, fBold, fBig, fHand, fNum, fVS;
 
@@ -1377,15 +1384,41 @@ static void freeFonts(void) {
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) DeleteObject(all[i]);
 }
 
+/* Khung LW x LH phong vua kin vung client (giu ti le), dat giua. */
+static void storyLayout(HWND h) {
+    RECT cr;
+    GetClientRect(h, &cr);
+    if (cr.right < 1 || cr.bottom < 1) return;
+    double sx = cr.right / (double)LW, sy = cr.bottom / (double)LH;
+    scale = sx < sy ? sx : sy;
+    if (scale < 0.3) scale = 0.3;
+    offX = (int)((cr.right - LW * scale) / 2);
+    offY = (int)((cr.bottom - LH * scale) / 2);
+}
+
+static void setStoryFullscreen(int on) {
+    on = on ? 1 : 0;
+    if (on != fullscreen) {
+        guiSetFullscreen(hwnd, on, &prevPlace);
+        fullscreen = on;
+    }
+    appFullscreen = on;
+    storyLayout(hwnd);
+    InvalidateRect(hwnd, NULL, FALSE);
+}
+
 static void paint(HDC target) {
     RECT cr;
     GetClientRect(hwnd, &cr);
     HDC mem = CreateCompatibleDC(target);
     HBITMAP bmp = CreateCompatibleBitmap(target, cr.right, cr.bottom);
     HGDIOBJ ob = SelectObject(mem, bmp);
+    SetDCBrushColor(mem, RGB(8, 10, 20));                /* phan thua 2 ben (man hinh khac ti le 5:3) */
+    FillRect(mem, &cr, (HBRUSH)GetStockObject(DC_BRUSH));
     SetGraphicsMode(mem, GM_ADVANCED);
-    XFORM xf = { (FLOAT)scale, 0, 0, (FLOAT)scale, 0, 0 };
+    XFORM xf = { (FLOAT)scale, 0, 0, (FLOAT)scale, (FLOAT)offX, (FLOAT)offY };
     SetWorldTransform(mem, &xf);
+    IntersectClipRect(mem, 0, 0, LW, LH);
     dc = mem;
     hitCount = 0;
     if (screen == SCR_SELECT) drawSelect();
@@ -1413,13 +1446,27 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             EndPaint(h, &ps);
             return 0;
         }
+        case WM_SIZE:
+            storyLayout(h);
+            InvalidateRect(h, NULL, FALSE);
+            return 0;
+        case WM_GETMINMAXINFO: {
+            MINMAXINFO *mm = (MINMAXINFO *)lp;
+            mm->ptMinTrackSize.x = LW / 2;
+            mm->ptMinTrackSize.y = LH / 2;
+            return 0;
+        }
         case WM_MOUSEMOVE:
-            onMouseMove((int)((short)LOWORD(lp) / scale), (int)((short)HIWORD(lp) / scale));
+            onMouseMove((int)(((short)LOWORD(lp) - offX) / scale), (int)(((short)HIWORD(lp) - offY) / scale));
             return 0;
         case WM_LBUTTONDOWN:
-            onClick((int)((short)LOWORD(lp) / scale), (int)((short)HIWORD(lp) / scale));
+            onClick((int)(((short)LOWORD(lp) - offX) / scale), (int)(((short)HIWORD(lp) - offY) / scale));
             return 0;
+        case WM_SYSKEYDOWN:                              /* Alt+Enter: doi toan man hinh */
+            if (wp == VK_RETURN) { setStoryFullscreen(!fullscreen); return 0; }
+            break;
         case WM_KEYDOWN:
+            if (wp == VK_F11) { setStoryFullscreen(!fullscreen); return 0; }
             onKey((int)wp);
             return 0;
         case WM_AIDONE:
@@ -1474,7 +1521,7 @@ void guiStoryRun(void) {
     screen = SCR_SELECT;
     hoverBtn = BTN_NONE;
 
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    DWORD style = WS_OVERLAPPEDWINDOW;                   /* co gian / phong to duoc */
     RECT r = { 0, 0, (LONG)(LW * scale), (LONG)(LH * scale) };
     AdjustWindowRect(&r, style, FALSE);
     int ww = r.right - r.left, wh = r.bottom - r.top;
@@ -1483,6 +1530,9 @@ void guiStoryRun(void) {
     int x = wa.left + (wa.right - wa.left - ww) / 2, y = wa.top + (wa.bottom - wa.top - wh) / 2;
     hwnd = CreateWindowW(L"CaroStoryWindow", W(tr(S_GUI_WINDOW_TITLE)), style, x, y, ww, wh, NULL, NULL, inst, NULL);
     if (!hwnd) { freeFonts(); return; }
+    fullscreen = 0;
+    storyLayout(hwnd);
+    if (appFullscreen) setStoryFullscreen(1);            /* mo toan man hinh (F11 de ra cua so) */
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
     SetTimer(hwnd, TIMER_ID, 16, NULL);
