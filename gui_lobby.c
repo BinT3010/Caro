@@ -359,12 +359,57 @@ static void sword(void) {
 /* ================= rong do =================
  * Ve trong he toa do rieng 320 x 300: chu R chiem x 40..150, chu O x 170..280, mep tren chu o y = 180.
  * Duoc phong / dat theo hop bao that cua chu R va O. */
-#define DR_DARK RGB(46, 6, 8)
-static void dragonShape(const POINT *p, int n, COLORREF top, COLORREF bot, int y0, int y1) {
+#define DR_DARK RGB(34, 6, 8)
+
+/* Net Bezier ho. */
+static void curveP(const POINT *p, int n, COLORREF c, int lw) {
+    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); EndPath(dc);
+    finish(c, c, lw, 0);
+}
+
+/* To path dang mo bang 3 diem mau doc (sang tren - giua - toi duoi), roi vien toi. */
+static void shade3(const POINT *p, int n, COLORREF c0, COLORREF c1, COLORREF c2, int y0, int y1, int outline) {
     blobPath(p, n);
-    gradClip(-60, y0, 340, y1, top, bot);
+    SaveDC(dc);
+    SelectClipPath(dc, RGN_AND);
+    for (double y = y0; y < y1; y += 1.0) {
+        double t = (y - y0) / (double)(y1 - y0);
+        fill(-80, y, 480, 1.6, t < 0.5 ? mix(c0, c1, t * 2) : mix(c1, c2, (t - 0.5) * 2));
+    }
+    RestoreDC(dc, -1);
+    if (outline > 0) { blobPath(p, n); finish(0, DR_DARK, outline, 0); }
+}
+
+/* Van vay: cac hang vong cung nho so le, chi ve ben trong path. */
+static void scales(const POINT *p, int n, int x0, int y0, int x1, int y1, int step, COLORREF c) {
     blobPath(p, n);
-    finish(0, DR_DARK, 4, 0);
+    SaveDC(dc);
+    SelectClipPath(dc, RGN_AND);
+    HPEN pn = pen(c, 1);
+    HGDIOBJ op = SelectObject(dc, pn);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    int row = 0;
+    for (int y = y0; y < y1; y += step * 2 / 3, row++)
+        for (int x = x0 + (row % 2) * step / 2; x < x1; x += step)
+            Arc(dc, x - step / 2, y - step / 2, x + step / 2, y + step / 2, x + step / 2, y, x - step / 2, y);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pn);
+    RestoreDC(dc, -1);
+}
+
+/* Mong vuot cong: goc (x, y), mui cong xuong-truoc, chieu dai len. */
+static void talon(int x, int y, int len, int dir) {
+    POINT c[] = { { x - 4, y }, { x - 4 + dir * 2, y + len / 2 }, { x + dir * (len / 3), y + len }, { x + dir * (len / 2), y + len + 2 },
+                  { x + dir * 2, y + len / 2 + 2 }, { x + 4, y + len / 3 }, { x + 4, y } };
+    shade3(c, 7, RGB(250, 244, 224), RGB(214, 200, 168), RGB(120, 96, 64), y, y + len + 3, 2);
+}
+
+/* Gai nhon: chan (x0,y0)-(x1,y1), dinh (tx,ty). */
+static void spike(int x0, int y0, int x1, int y1, int tx, int ty) {
+    POINT s[3] = { { x0, y0 }, { tx, ty }, { x1, y1 } };
+    polyF(s, 3, RGB(96, 14, 18), DR_DARK, 2);
+    seg(x0 + (tx - x0) / 3, y0 + (ty - y0) / 3, tx, ty, RGB(170, 50, 44), 1);
 }
 
 static void dragon(void) {
@@ -372,103 +417,203 @@ static void dragon(void) {
     XFORM xf = { (FLOAT)k, 0, 0, (FLOAT)k, (FLOAT)(letBox[3].right - 288 * k), (FLOAT)(letBox[2].top - 182 * k) };
     SaveDC(dc);
     ModifyWorldTransform(dc, &xf, MWT_LEFTMULTIPLY);
+    const COLORREF hiR = RGB(236, 92, 70), midR = RGB(176, 30, 30), loR = RGB(84, 10, 14);
 
-    /* canh xa (mang do sam + xuong) */
-    POINT wing[] = { { 132, 132 },
-                     { 150, 100 }, { 165, 70 }, { 176, 50 },
-                     { 176, 50 }, { 170, 30 }, { 168, 8 },
-                     { 196, 34 }, { 214, 22 }, { 240, -2 },
-                     { 256, 30 }, { 272, 26 }, { 296, 22 },
-                     { 296, 56 }, { 306, 70 }, { 318, 90 },
-                     { 290, 110 }, { 270, 128 }, { 238, 148 } };
-    dragonShape(wing, 19, RGB(150, 30, 36), RGB(90, 12, 18), -2, 150);
-    COLORREF bone = RGB(196, 52, 44);
-    seg(140, 128, 176, 50, bone, 9);
-    seg(176, 50, 168, 8, bone, 5); seg(176, 50, 240, -2, bone, 5);
-    seg(176, 50, 296, 22, bone, 5); seg(176, 50, 318, 90, bone, 5);
-    disc(176, 50, 7, RGB(236, 226, 200));
-    /* duoi vat xuong canh phai chu O */
-    POINT tail[] = { { 240, 150 }, { 300, 146 }, { 334, 200 }, { 314, 262 },
-                     { 310, 270 }, { 304, 270 }, { 300, 262 },
-                     { 318, 206 }, { 292, 172 }, { 244, 174 } };
-    dragonShape(tail, 10, RGB(214, 46, 40), RGB(120, 14, 18), 140, 272);
-    POINT spade[3] = { { 286, 258 }, { 326, 256 }, { 304, 300 } };
-    polyF(spade, 3, RGB(150, 20, 24), DR_DARK, 4);
-    /* than nam tren dau chu */
-    POINT body[] = { { 100, 150 }, { 112, 104 }, { 176, 90 }, { 222, 102 },
-                     { 258, 112 }, { 280, 142 }, { 272, 182 },
-                     { 210, 184 }, { 150, 184 }, { 108, 182 },
-                     { 98, 172 }, { 96, 160 }, { 100, 150 } };
-    dragonShape(body, 13, RGB(236, 74, 58), RGB(140, 18, 22), 90, 184);
-    /* bung vay vang */
-    POINT belly[] = { { 112, 168 }, { 160, 164 }, { 220, 164 }, { 268, 170 },
-                      { 266, 180 }, { 200, 184 }, { 114, 182 } };
-    blob(belly, 7, RGB(246, 196, 104), RGB(170, 104, 40), 3);
-    for (int x = 128; x < 262; x += 16) seg(x, 166, x - 2, 182, RGB(196, 132, 56), 2);
-    /* gai lung */
-    static const int sp[][2] = { { 128, 110 }, { 152, 100 }, { 178, 96 }, { 204, 98 }, { 230, 106 }, { 254, 120 } };
-    for (int i = 0; i < 6; i++) {
-        POINT s[3] = { { sp[i][0] - 9, sp[i][1] + 4 }, { sp[i][0] + 4, sp[i][1] - 18 }, { sp[i][0] + 10, sp[i][1] + 6 } };
-        polyF(s, 3, RGB(120, 14, 18), DR_DARK, 3);
+    /* ---- canh xa (sau than, toi hon) ---- */
+    POINT farWing[] = { { 150, 112 },
+                        { 164, 84 }, { 180, 58 }, { 196, 40 },
+                        { 196, 40 }, { 194, 18 }, { 200, -4 },
+                        { 210, 14 }, { 222, 4 }, { 236, -18 },
+                        { 232, 20 }, { 224, 60 }, { 196, 110 } };
+    shade3(farWing, 13, RGB(120, 26, 30), RGB(80, 12, 18), RGB(50, 6, 10), -18, 112, 3);
+    seg(150, 112, 196, 40, RGB(110, 22, 24), 6);
+    seg(196, 40, 200, -4, RGB(110, 22, 24), 3);
+    seg(196, 40, 236, -18, RGB(110, 22, 24), 3);
+
+    /* ---- duoi cuon xuong canh phai chu O ---- */
+    POINT tail[] = { { 254, 138 },
+                     { 300, 134 }, { 336, 168 }, { 332, 212 },
+                     { 328, 250 }, { 312, 272 }, { 296, 286 },
+                     { 292, 282 }, { 290, 280 }, { 290, 278 },
+                     { 304, 262 }, { 314, 240 }, { 312, 212 },
+                     { 310, 182 }, { 290, 166 }, { 256, 172 } };
+    shade3(tail, 16, hiR, midR, loR, 134, 288, 3);
+    scales(tail, 16, 250, 138, 340, 290, 9, RGB(130, 22, 24));
+    POINT tailBelly[] = { { 292, 166 }, { 306, 178 }, { 314, 196 }, { 314, 214 },
+                          { 314, 238 }, { 306, 258 }, { 292, 278 },
+                          { 302, 258 }, { 308, 238 }, { 308, 214 },
+                          { 306, 194 }, { 300, 178 }, { 292, 166 } };
+    shade3(tailBelly, 13, RGB(238, 190, 120), RGB(200, 140, 80), RGB(150, 96, 52), 166, 280, 0);
+    spike(300, 140, 312, 146, 316, 126);
+    spike(322, 166, 330, 178, 344, 160);
+    spike(332, 204, 332, 218, 350, 206);
+    spike(326, 238, 320, 252, 342, 252);
+    POINT spade[] = { { 280, 274 }, { 300, 268 }, { 318, 278 }, { 300, 284 }, { 296, 312 }, { 290, 286 } };
+    polyF(spade, 6, RGB(120, 16, 20), DR_DARK, 3);
+
+    /* ---- canh gan: canh doi lon dang len, mang chuyen sang o mep (nguoc sang) ---- */
+    POINT wing[] = { { 168, 118 },
+                     { 186, 96 }, { 202, 82 }, { 214, 68 },
+                     { 222, 54 }, { 230, 40 }, { 236, 24 },
+                     { 246, 8 }, { 254, -8 }, { 264, -22 },
+                     { 278, -2 }, { 298, -2 }, { 318, -2 },
+                     { 318, 20 }, { 330, 32 }, { 344, 44 },
+                     { 332, 66 }, { 330, 86 }, { 336, 106 },
+                     { 306, 110 }, { 282, 120 }, { 262, 136 },
+                     { 236, 132 }, { 200, 126 }, { 168, 118 } };
+    shade3(wing, 25, RGB(236, 110, 70), RGB(170, 36, 34), RGB(96, 12, 18), -22, 136, 3);
+    COLORREF vein = RGB(120, 20, 22);
+    POINT v1[] = { { 236, 24 }, { 250, 52 }, { 276, 82 }, { 310, 104 } }; curveP(v1, 4, vein, 1);
+    POINT v2[] = { { 236, 24 }, { 266, 30 }, { 298, 40 }, { 330, 70 } }; curveP(v2, 4, vein, 1);
+    POINT v3[] = { { 236, 24 }, { 258, 12 }, { 286, 8 }, { 312, 10 } }; curveP(v3, 4, vein, 1);
+    POINT v4[] = { { 214, 68 }, { 236, 90 }, { 256, 108 }, { 270, 126 } }; curveP(v4, 4, vein, 1);
+    COLORREF boneC = RGB(132, 26, 26), boneH = RGB(214, 84, 66);
+    seg(168, 118, 214, 68, boneC, 10); seg(168, 116, 212, 66, boneH, 2);      /* canh tay */
+    seg(214, 68, 236, 24, boneC, 8);   seg(213, 66, 234, 23, boneH, 2);
+    seg(236, 24, 264, -22, boneC, 5);  seg(236, 24, 318, -2, boneC, 5);        /* ngon canh */
+    seg(236, 24, 344, 44, boneC, 4);   seg(236, 24, 336, 106, boneC, 4);
+    ell(229, 17, 243, 31, RGB(156, 34, 32), DR_DARK, 2);                        /* khop co tay */
+    POINT thumb[] = { { 234, 18 }, { 228, 6 }, { 224, -2 }, { 230, -8 }, { 234, 0 }, { 238, 8 }, { 240, 18 } };
+    shade3(thumb, 7, RGB(250, 240, 214), RGB(206, 190, 156), RGB(120, 96, 64), -8, 18, 2);
+
+    /* ---- dui sau (sau than) ---- */
+    POINT thigh[] = { { 214, 132 }, { 240, 114 }, { 278, 130 }, { 270, 164 },
+                      { 266, 180 }, { 252, 188 }, { 236, 186 },
+                      { 218, 184 }, { 206, 166 }, { 214, 132 } };
+    shade3(thigh, 10, hiR, midR, loR, 114, 188, 3);
+    POINT muscle[] = { { 228, 132 }, { 246, 124 }, { 266, 136 }, { 262, 158 } };
+    curveP(muscle, 4, RGB(238, 110, 84), 2);
+
+    /* ---- than: gu lung, bung vay kem ---- */
+    POINT body[] = { { 118, 182 },
+                     { 98, 166 }, { 100, 132 }, { 124, 114 },
+                     { 150, 96 }, { 204, 90 }, { 236, 104 },
+                     { 262, 116 }, { 276, 140 }, { 270, 170 },
+                     { 262, 184 }, { 240, 186 }, { 210, 186 },
+                     { 170, 188 }, { 140, 188 }, { 118, 182 } };
+    shade3(body, 16, hiR, midR, loR, 90, 188, 3);
+    scales(body, 16, 100, 96, 280, 172, 11, RGB(140, 24, 26));
+    POINT belly[] = { { 112, 170 }, { 150, 164 }, { 214, 166 }, { 258, 172 },
+                      { 254, 182 }, { 214, 188 }, { 150, 190 }, { 116, 184 }, { 112, 178 }, { 112, 170 } };
+    shade3(belly, 10, RGB(244, 206, 140), RGB(214, 158, 92), RGB(150, 96, 52), 164, 190, 2);
+    for (int x = 124; x < 254; x += 12) seg(x, 168, x - 3, 186, RGB(170, 110, 58), 1);
+    POINT rim[] = { { 108, 128 }, { 140, 100 }, { 200, 90 }, { 254, 112 } };
+    curveP(rim, 4, RGB(255, 150, 120), 2);
+    static const int bs[][3] = { { 120, 112, 12 }, { 140, 100, 14 }, { 162, 93, 16 }, { 186, 90, 16 }, { 208, 92, 15 }, { 230, 100, 13 }, { 250, 110, 11 }, { 266, 124, 9 } };
+    for (int i = 0; i < 8; i++)                    /* gai lung */
+        spike(bs[i][0] - 7, bs[i][1] + 4, bs[i][0] + 7, bs[i][1] + 5, bs[i][0] + 4, bs[i][1] - bs[i][2]);
+    /* ban chan sau + mong bam dau chu O */
+    POINT foot[] = { { 236, 176 }, { 250, 172 }, { 262, 176 }, { 264, 186 }, { 250, 188 }, { 234, 188 } };
+    polyF(foot, 6, RGB(150, 24, 26), DR_DARK, 2);
+    talon(236, 184, 14, -1); talon(248, 186, 15, -1); talon(260, 184, 13, 1);
+
+    /* ---- co cong chu S, vay bung kem phia truoc ---- */
+    POINT neck[] = { { 104, 158 },
+                     { 84, 132 }, { 70, 106 }, { 66, 84 },
+                     { 72, 72 }, { 82, 66 }, { 92, 64 },
+                     { 98, 88 }, { 116, 104 }, { 146, 104 },
+                     { 132, 120 }, { 118, 140 }, { 104, 158 } };
+    shade3(neck, 13, hiR, midR, loR, 64, 158, 3);
+    scales(neck, 13, 64, 64, 150, 160, 9, RGB(140, 24, 26));
+    POINT throat[] = { { 102, 156 }, { 86, 134 }, { 74, 110 }, { 70, 86 },
+                       { 78, 88 }, { 82, 108 }, { 94, 128 },
+                       { 104, 144 }, { 110, 150 }, { 102, 156 } };
+    shade3(throat, 10, RGB(244, 206, 140), RGB(214, 158, 92), RGB(160, 104, 58), 86, 156, 2);
+    for (int i = 0; i < 7; i++) {                  /* van ngang tren vay co */
+        double t = i / 7.0;
+        int x = (int)(72 + t * 28), y = (int)(92 + t * 58);
+        seg(x - 3, y, x + 8, y - 3, RGB(170, 110, 58), 1);
     }
-    /* chan sau bam chu O */
-    ell(214, 132, 270, 186, RGB(196, 36, 34), DR_DARK, 4);
-    for (int i = 0; i < 3; i++) {
-        POINT cl[3] = { { 226 + i * 14, 180 }, { 236 + i * 14, 180 }, { 229 + i * 14, 198 } };
-        polyF(cl, 3, RGB(246, 238, 214), RGB(90, 70, 50), 2);
+    POINT nrim[] = { { 92, 70 }, { 96, 90 }, { 112, 102 }, { 140, 104 } };
+    curveP(nrim, 4, RGB(255, 150, 120), 2);
+    for (int i = 0; i < 4; i++) {                  /* gai sau gay */
+        int x = 90 + i * 14, y = 70 + i * 10;
+        spike(x - 2, y + 6, x + 8, y + 10, x + 12, y - 6);
     }
-    /* co cong len, dau nhin sang trai */
-    POINT neck[] = { { 96, 160 }, { 74, 128 }, { 58, 100 }, { 60, 74 },
-                     { 80, 62 }, { 92, 64 }, { 94, 72 },
-                     { 94, 100 }, { 116, 124 }, { 140, 136 } };
-    dragonShape(neck, 10, RGB(236, 74, 58), RGB(150, 20, 24), 60, 160);
-    for (int i = 0; i < 4; i++) {                /* gai co */
-        double t = i / 4.0;
-        int x = (int)(70 + t * 30), y = (int)(78 + t * 60);
-        POINT s[3] = { { x - 6, y }, { x - 18, y - 6 }, { x - 4, y - 10 } };
-        polyF(s, 3, RGB(120, 14, 18), DR_DARK, 2);
+
+    /* ---- chan truoc bam dau chu R ---- */
+    POINT upper[] = { { 112, 136 }, { 130, 126 }, { 150, 132 }, { 152, 150 },
+                      { 152, 160 }, { 146, 168 }, { 138, 170 },
+                      { 128, 166 }, { 116, 156 }, { 112, 136 } };
+    shade3(upper, 10, hiR, midR, loR, 126, 170, 3);           /* bap tay */
+    POINT fore[] = { { 134, 158 }, { 150, 160 }, { 148, 172 }, { 138, 182 },
+                     { 132, 188 }, { 120, 188 }, { 116, 184 },
+                     { 120, 176 }, { 128, 168 }, { 134, 158 } };
+    shade3(fore, 10, RGB(220, 66, 54), midR, loR, 158, 188, 3);  /* cang tay gap xuong */
+    POINT armHi[] = { { 118, 134 }, { 130, 128 }, { 144, 130 }, { 150, 142 } };
+    curveP(armHi, 4, RGB(250, 140, 110), 2);
+    talon(114, 184, 14, -1); talon(126, 186, 15, -1); talon(138, 184, 13, 1);
+
+    /* ---- sung (sau dau) ---- */
+    POINT horn2[] = { { 78, 46 }, { 92, 28 }, { 108, 14 }, { 126, 2 }, { 114, 20 }, { 100, 36 }, { 88, 54 } };
+    shade3(horn2, 7, RGB(214, 200, 168), RGB(160, 136, 100), RGB(96, 76, 52), 2, 54, 2);
+    POINT horn[] = { { 84, 52 }, { 104, 32 }, { 130, 12 }, { 158, -6 }, { 140, 20 }, { 116, 42 }, { 98, 60 } };
+    shade3(horn, 7, RGB(252, 246, 226), RGB(214, 196, 158), RGB(112, 88, 58), -6, 60, 2);
+    for (int i = 1; i < 5; i++) {                  /* vong go tren sung */
+        double t = i / 5.0;
+        int x = (int)(92 + t * 60), y = (int)(54 - t * 56);
+        seg(x - 4, y - 6, x + 3, y + 5, RGB(150, 126, 90), 1);
     }
-    /* sung (sau dau) */
-    POINT horn1[] = { { 78, 50 }, { 96, 30 }, { 112, 18 }, { 132, 4 }, { 116, 26 }, { 104, 40 }, { 92, 58 } };
-    blob(horn1, 7, RGB(240, 230, 204), RGB(96, 80, 56), 3);
-    POINT horn2[] = { { 68, 46 }, { 78, 30 }, { 88, 20 }, { 104, 10 }, { 94, 28 }, { 86, 38 }, { 80, 52 } };
-    blob(horn2, 7, RGB(214, 202, 172), RGB(96, 80, 56), 3);
-    /* ham duoi (mo) */
-    POINT jaw[] = { { 78, 80 }, { 54, 84 }, { 26, 86 }, { 8, 84 }, { 10, 92 }, { 30, 98 }, { 56, 94 }, { 72, 92 }, { 80, 88 }, { 80, 84 } };
-    polyF(jaw, 10, RGB(176, 30, 30), DR_DARK, 4);
-    POINT mouth[4] = { { 66, 74 }, { 8, 70 }, { 10, 84 }, { 66, 82 } };
-    polyF(mouth, 4, RGB(70, 8, 10), RGB(70, 8, 10), 0);
-    for (int x = 16; x < 60; x += 10) {          /* rang */
-        POINT t1[3] = { { x, 71 }, { x + 6, 71 }, { x + 3, 79 } };
-        polyF(t1, 3, RGB(250, 246, 232), RGB(120, 100, 80), 1);
-        POINT t2[3] = { { x + 3, 85 }, { x + 9, 85 }, { x + 6, 78 } };
-        polyF(t2, 3, RGB(250, 246, 232), RGB(120, 100, 80), 1);
+
+    /* ---- ham duoi (ha xuong, dang gam) ---- */
+    POINT jaw[] = { { 84, 82 },
+                    { 62, 88 }, { 36, 96 }, { 14, 102 },
+                    { 6, 104 }, { 8, 110 }, { 16, 110 },
+                    { 40, 106 }, { 62, 100 }, { 84, 90 } };
+    shade3(jaw, 10, RGB(206, 48, 40), RGB(150, 24, 26), RGB(80, 10, 14), 82, 110, 3);
+    POINT mouth[] = { { 76, 74 }, { 50, 74 }, { 26, 74 }, { 8, 72 },
+                      { 10, 86 }, { 12, 98 }, { 16, 100 },
+                      { 40, 94 }, { 62, 88 }, { 80, 82 } };
+    blob(mouth, 10, RGB(64, 6, 10), RGB(64, 6, 10), 0);
+    POINT tongue[] = { { 70, 84 }, { 50, 88 }, { 30, 90 }, { 18, 92 }, { 30, 94 }, { 50, 92 }, { 70, 86 } };
+    blob(tongue, 7, RGB(196, 54, 70), RGB(120, 20, 34), 1);
+    for (int x = 12; x < 66; x += 8) {             /* rang tren + duoi */
+        int len = x < 30 ? 10 : 7;
+        POINT t1[3] = { { x, 73 }, { x + 5, 73 }, { x + 2, 73 + len } };
+        polyF(t1, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
+        int jy = 101 - (x - 12) * 12 / 54;
+        POINT t2[3] = { { x + 2, jy }, { x + 7, jy - 1 }, { x + 4, jy - len + 2 } };
+        polyF(t2, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
     }
-    /* so tren + mom */
-    POINT head[] = { { 96, 66 }, { 92, 46 }, { 74, 36 }, { 52, 40 },
-                     { 34, 44 }, { 14, 52 }, { 2, 62 },
-                     { 0, 68 }, { 4, 72 }, { 10, 72 },
-                     { 40, 74 }, { 70, 76 }, { 96, 66 } };
-    dragonShape(head, 13, RGB(244, 86, 66), RGB(170, 26, 28), 36, 76);
-    seg(46, 44, 74, 42, RGB(110, 10, 16), 5);    /* go may (du) */
-    ell(52, 46, 72, 58, RGB(255, 220, 70), RGB(110, 40, 10), 2);   /* mat vang ruc */
-    ell(60, 47, 65, 57, RGB(20, 8, 8), RGB(20, 8, 8), 0);          /* con nguoi dang khe */
-    disc(66, 49, 1.8, RGB(255, 255, 240));
-    disc(14, 58, 3, RGB(70, 8, 10));             /* lo mui */
-    /* chan truoc bam chu R */
-    POINT arm[4] = { { 112, 150 }, { 142, 152 }, { 136, 184 }, { 110, 184 } };
-    polyF(arm, 4, RGB(206, 44, 40), DR_DARK, 4);
-    for (int i = 0; i < 3; i++) {
-        POINT cl[3] = { { 108 + i * 10, 182 }, { 116 + i * 10, 182 }, { 110 + i * 10, 198 } };
-        polyF(cl, 3, RGB(246, 238, 214), RGB(90, 70, 50), 2);
-    }
-    /* lua phun ra phia truoc */
-    POINT fire[] = { { 4, 76 }, { -20, 64 }, { -40, 70 }, { -64, 60 },
-                     { -50, 76 }, { -60, 88 }, { -36, 86 },
-                     { -18, 92 }, { -6, 86 }, { 4, 82 } };
-    dragonShape(fire, 10, RGB(255, 210, 80), RGB(255, 96, 30), 56, 94);
-    POINT core[] = { { 2, 78 }, { -14, 72 }, { -28, 76 }, { -40, 74 }, { -26, 82 }, { -12, 84 }, { 2, 80 } };
-    blob(core, 7, RGB(255, 246, 190), RGB(255, 246, 190), 0);
+
+    /* ---- so tren: mom dai, go may nang ---- */
+    POINT head[] = { { 102, 70 },
+                     { 100, 54 }, { 92, 42 }, { 76, 38 },
+                     { 60, 36 }, { 44, 42 }, { 30, 48 },
+                     { 16, 52 }, { 4, 58 }, { 2, 66 },
+                     { 2, 72 }, { 6, 76 }, { 12, 76 },
+                     { 36, 76 }, { 60, 76 }, { 84, 80 },
+                     { 94, 80 }, { 102, 76 }, { 102, 70 } };
+    shade3(head, 19, RGB(244, 110, 84), RGB(190, 36, 34), RGB(104, 14, 18), 36, 80, 3);
+    scales(head, 19, 30, 40, 100, 78, 8, RGB(150, 26, 28));
+    POINT ridge[] = { { 92, 46 }, { 78, 40 }, { 60, 38 }, { 44, 44 }, { 30, 50 }, { 16, 54 } };
+    HPEN rp = pen(RGB(255, 170, 140), 2);              /* anh trang tren song mui */
+    HGDIOBJ orp = SelectObject(dc, rp);
+    Polyline(dc, ridge, 6);
+    SelectObject(dc, orp);
+    DeleteObject(rp);
+    /* go may + mat vang phat sang, dong tu khe */
+    for (int i = 4; i >= 1; i--) disc(60, 54, 6 + i * 3, mix(RGB(150, 30, 26), RGB(255, 190, 60), 0.18 * (5 - i)));
+    POINT eye[] = { { 50, 56 }, { 56, 49 }, { 66, 48 }, { 72, 54 }, { 66, 60 }, { 56, 60 } };
+    polyF(eye, 6, RGB(255, 214, 64), RGB(120, 60, 10), 1);
+    POINT pupil[] = { { 61, 48 }, { 63, 54 }, { 61, 60 }, { 59, 54 } };
+    polyF(pupil, 4, RGB(20, 6, 6), RGB(20, 6, 6), 0);
+    disc(66, 51, 1.4, RGB(255, 255, 230));
+    POINT brow[] = { { 44, 48 }, { 54, 40 }, { 70, 40 }, { 82, 46 }, { 70, 45 }, { 56, 45 } };
+    polyF(brow, 6, RGB(110, 16, 20), DR_DARK, 2);
+    POINT nos[] = { { 10, 58 }, { 16, 55 }, { 20, 58 }, { 14, 60 } };
+    polyF(nos, 4, RGB(40, 4, 6), RGB(40, 4, 6), 0);
+    spike(92, 78, 100, 70, 116, 80);                   /* gai ma */
+    spike(96, 70, 102, 60, 118, 64);
+    spike(98, 60, 100, 50, 114, 50);
+
+    /* ---- hoi lua tu mieng ---- */
+    POINT fire[] = { { 8, 86 }, { -14, 76 }, { -34, 82 }, { -58, 70 },
+                     { -50, 86 }, { -70, 94 }, { -46, 98 },
+                     { -28, 104 }, { -12, 98 }, { 8, 94 } };
+    shade3(fire, 10, RGB(255, 226, 120), RGB(255, 140, 40), RGB(220, 60, 24), 70, 104, 0);
+    POINT core[] = { { 6, 90 }, { -12, 84 }, { -30, 88 }, { -42, 88 }, { -28, 94 }, { -12, 96 }, { 6, 92 } };
+    blob(core, 7, RGB(255, 248, 210), RGB(255, 248, 210), 0);
     RestoreDC(dc, -1);
 }
 
