@@ -1,7 +1,9 @@
 /* ===================== GUI_LOBBY: sanh cho do hoa kieu pixel art =====================
  * Moi thu duoc ve tren 1 khung anh nho VW x VH (400 x 225) bang tung diem anh, roi phong
  * len cua so theo boi so NGUYEN (x2, x3, x4...) va khong lam min -> diem anh vuong, sac canh
- * nhu game phieu luu ngay xua. Khung luon nam giua cua so (phan thua to mau toi).
+ * nhu game phieu luu ngay xua. Khung phong vua kin cua so / man hinh (giu ti le 16:9, nam giua):
+ * phong nguyen lan len boi so ke tiep roi thu min ve dung kich thuoc -> van sac net, khong vien den lon.
+ * Mo san o che do toan man hinh; F11 hoac Alt+Enter de chuyen qua lai cua so / toan man hinh.
  *
  *   - Nen: anh assets/sanh-cho.png (rong bay phun lua, lau dai...), thu nho ve 400 x 225.
  *     Khong co anh thi ve bau troi dem don gian.
@@ -11,6 +13,9 @@
  */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0501
+#endif
+#ifndef WINVER
+#define WINVER 0x0501                /* MonitorFromWindow / GetMonitorInfo (toan man hinh) */
 #endif
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
@@ -54,7 +59,13 @@ static const char *const *menuItems;
 static int menuN, sel, hoverBtn = -1;
 static double slide[16];               /* do truot sang phai cua tung muc (0..SLIDE) */
 static int lastMX = -1, lastMY = -1;   /* vi tri chuot lan truoc (-1: chua biet, vua hien cua so) */
-static int pxs = 3, offX, offY;      /* moi pixel ao = pxs x pxs diem anh that; goc khung trong cua so */
+static double fitS = 3;              /* ti le phong khung pixel -> cua so (co the le) */
+static int dstW = VW * 3, dstH = VH * 3, offX, offY;   /* kich thuoc + goc khung da phong trong cua so */
+static HDC upDC;                     /* khung phong nguyen lan (buoc trung gian de thu min) */
+static HBITMAP upBmp;
+static int upK;
+static int fullscreen;               /* 1: toan man hinh khong vien */
+static WINDOWPLACEMENT prevPlace;    /* vi tri cua so truoc khi vao toan man hinh */
 static unsigned *bg;                 /* nen da thu nho VW x VH (0x00RRGGBB) */
 static unsigned *fbPix;              /* khung dang ve */
 static HBITMAP fbBmp;
@@ -859,27 +870,34 @@ static void drawFrame(void) {
     }
     drawMenu();
     /* trang thai goc duoi trai, huong dan goc duoi phai (2 ben bang menu) */
-    char s1[80], s2[80], h1[160];
+    char s1[80], s2[80], h1[200];
     snprintf(s1, sizeof s1, tr(S_LOBBY_SOUND), tr(settings.soundOn ? S_ON : S_OFF));
     snprintf(s2, sizeof s2, tr(S_LOBBY_LANG), tr(S_LANG_NAME));
     snprintf(h1, sizeof h1, "%s", tr(S_LOBBY_HINT));
-    char *h2 = strchr(h1, '\n');
-    if (h2) *h2++ = 0; else h2 = "";
+    char *line[4];
+    int nl = 0;
+    for (char *q = h1; q && nl < 4; ) {                    /* tach cac dong theo '\n' */
+        line[nl++] = q;
+        q = strchr(q, '\n');
+        if (q) *q++ = 0;
+    }
     ptext(6, VH - 25, s1, fSmall, RGBX(170, 220, 200), RGBX(8, 6, 12), 1);
     ptext(6, VH - 14, s2, fSmall, RGBX(170, 220, 200), RGBX(8, 6, 12), 1);
-    ptext(VW - 6 - textWidth(h1, fSmall), VH - 25, h1, fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
-    ptext(VW - 6 - textWidth(h2, fSmall), VH - 14, h2, fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
+    for (int i = 0; i < nl; i++)
+        ptext(VW - 6 - textWidth(line[i], fSmall), VH - 14 - 11 * (nl - 1 - i), line[i], fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
 }
 
 /* ================= cua so ================= */
 static void updateLayout(void) {
     RECT r;
     GetClientRect(hwnd, &r);
-    int sx = r.right / VW, sy = r.bottom / VH;
-    pxs = sx < sy ? sx : sy;
-    if (pxs < 1) pxs = 1;
-    offX = (r.right - VW * pxs) / 2;
-    offY = (r.bottom - VH * pxs) / 2;
+    double sx = r.right / (double)VW, sy = r.bottom / (double)VH;
+    fitS = sx < sy ? sx : sy;                        /* vua kin cua so, giu ti le */
+    if (fitS < 1) fitS = 1;
+    dstW = (int)(VW * fitS + 0.5);
+    dstH = (int)(VH * fitS + 0.5);
+    offX = (r.right - dstW) / 2;
+    offY = (r.bottom - dstH) / 2;
 }
 
 static void paint(HDC target) {
@@ -889,19 +907,63 @@ static void paint(HDC target) {
     HDC mem = CreateCompatibleDC(target);
     HBITMAP bmp = CreateCompatibleBitmap(target, r.right, r.bottom);
     HGDIOBJ ob = SelectObject(mem, bmp);
-    SetDCBrushColor(mem, RGB(6, 5, 12));
-    FillRect(mem, &r, (HBRUSH)GetStockObject(DC_BRUSH));
-    SetStretchBltMode(mem, COLORONCOLOR);          /* giu nguyen diem anh vuong (khong lam min) */
-    StretchBlt(mem, offX, offY, VW * pxs, VH * pxs, fb, 0, 0, VW, VH, SRCCOPY);
+    RECT rt = r, rb = r;                              /* phan thua (man hinh khac 16:9): tren mau troi dem, duoi mau rung */
+    rt.bottom = offY + dstH / 2;
+    rb.top = rt.bottom;
+    SetDCBrushColor(mem, RGB(3, 3, 10));
+    FillRect(mem, &rt, (HBRUSH)GetStockObject(DC_BRUSH));
+    SetDCBrushColor(mem, RGB(7, 7, 14));
+    FillRect(mem, &rb, (HBRUSH)GetStockObject(DC_BRUSH));
+    int k = (int)ceil(fitS - 1e-6);
+    if (dstW == VW * k && dstH == VH * k) {           /* ti le nguyen: phong thang, diem anh vuong */
+        SetStretchBltMode(mem, COLORONCOLOR);
+        StretchBlt(mem, offX, offY, dstW, dstH, fb, 0, 0, VW, VH, SRCCOPY);
+    } else {                                          /* ti le le: phong nguyen k lan roi thu min -> sac, deu */
+        if (k != upK || !upDC) {
+            if (upDC) { DeleteDC(upDC); DeleteObject(upBmp); }
+            upDC = CreateCompatibleDC(target);
+            upBmp = CreateCompatibleBitmap(target, VW * k, VH * k);
+            SelectObject(upDC, upBmp);
+            upK = k;
+        }
+        SetStretchBltMode(upDC, COLORONCOLOR);
+        StretchBlt(upDC, 0, 0, VW * k, VH * k, fb, 0, 0, VW, VH, SRCCOPY);
+        SetStretchBltMode(mem, HALFTONE);
+        SetBrushOrgEx(mem, 0, 0, NULL);
+        StretchBlt(mem, offX, offY, dstW, dstH, upDC, 0, 0, VW * k, VH * k, SRCCOPY);
+    }
     BitBlt(target, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, ob);
     DeleteObject(bmp);
     DeleteDC(mem);
 }
 
+/* Bat / tat toan man hinh khong vien (phu ca thanh tac vu) tren man hinh dang chua cua so. */
+static void setFullscreen(int on) {
+    LONG st = GetWindowLongW(hwnd, GWL_STYLE);
+    if (on && !fullscreen) {
+        MONITORINFO mi;
+        mi.cbSize = sizeof mi;
+        prevPlace.length = sizeof prevPlace;
+        GetWindowPlacement(hwnd, &prevPlace);
+        if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi)) return;
+        SetWindowLongW(hwnd, GWL_STYLE, (st & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+        SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        fullscreen = 1;
+    } else if (!on && fullscreen) {
+        SetWindowLongW(hwnd, GWL_STYLE, (st & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+        SetWindowPlacement(hwnd, &prevPlace);
+        SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        fullscreen = 0;
+    }
+    updateLayout();
+    InvalidateRect(hwnd, NULL, FALSE);
+}
+
 static int hitAt(int px, int py) {
-    if (px < offX || py < offY) return -1;
-    int x = (px - offX) / pxs, y = (py - offY) / pxs;
+    if (px < offX || py < offY || px >= offX + dstW || py >= offY + dstH) return -1;
+    int x = (int)((px - offX) * (double)VW / dstW), y = (int)((py - offY) * (double)VH / dstH);
     for (int i = 0; i < hitCount; i++)
         if (x >= hits[i].r.left && x < hits[i].r.right && y >= hits[i].r.top && y < hits[i].r.bottom) return hits[i].id;
     return -1;
@@ -958,7 +1020,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (hb >= 0) choose(hb);
             return 0;
         }
+        case WM_SYSKEYDOWN:                             /* Alt+Enter: doi toan man hinh */
+            if (wp == VK_RETURN) { setFullscreen(!fullscreen); return 0; }
+            break;
         case WM_KEYDOWN:
+            if (wp == VK_F11) { setFullscreen(!fullscreen); return 0; }
             if (wp == VK_UP || wp == 'W') { sel = (sel + menuN - 1) % menuN; soundPlay(SND_MENU); }
             else if (wp == VK_DOWN || wp == 'S') { sel = (sel + 1) % menuN; soundPlay(SND_MENU); }
             else if (wp == VK_RETURN || wp == VK_SPACE) choose(sel);
@@ -1034,7 +1100,9 @@ int guiLobbyRun(const char *const items[], int n) {
     SetWindowTextW(hwnd, Wc(tr(S_LOBBY_WINDOW_TITLE)));
     HWND con = GetConsoleWindow();
     if (con) ShowWindow(con, SW_HIDE);
-    ShowWindow(hwnd, IsZoomed(hwnd) ? SW_SHOWMAXIMIZED : SW_SHOW);
+    static int first = 1;
+    if (first) { first = 0; setFullscreen(1); }     /* lan dau: mo toan man hinh */
+    ShowWindow(hwnd, (!fullscreen && IsZoomed(hwnd)) ? SW_SHOWMAXIMIZED : SW_SHOW);
     SetForegroundWindow(hwnd);
     updateLayout();
     InvalidateRect(hwnd, NULL, FALSE);
@@ -1056,6 +1124,12 @@ int guiLobbyRun(const char *const items[], int n) {
 void guiLobbyShutdown(void) {
     if (hwnd) DestroyWindow(hwnd);
     hwnd = NULL;
+    if (upDC) DeleteDC(upDC);
+    if (upBmp) DeleteObject(upBmp);
+    upDC = NULL;
+    upBmp = NULL;
+    upK = 0;
+    fullscreen = 0;
     if (fb) DeleteDC(fb);
     if (fbBmp) DeleteObject(fbBmp);
     fb = NULL;
