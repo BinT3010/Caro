@@ -38,14 +38,15 @@
 #define TIMER_ID 1
 
 /* bo cuc (toa do pixel ao) */
-#define PANEL_X 8
-#define PANEL_Y 90
-#define PANEL_W 136
-#define ITEM_Y0 (PANEL_Y + 20)
-#define ITEM_STEP 15
-#define ITEM_H 13
-#define TITLE_CX 290                 /* tam chu CARO (ben phai) */
-#define TITLE_Y 96                    /* thap xuong de con rong nam tren chu "RO" */
+#define PANEL_W 128
+#define PANEL_X ((VW - PANEL_W) / 2)  /* bang menu giua, ngay duoi chu CARO */
+#define PANEL_Y 118
+#define ITEM_Y0 (PANEL_Y + 13)
+#define ITEM_STEP 13
+#define ITEM_H 12
+#define TITLE_CX (VW / 2)            /* chu CARO giua cua so */
+#define TITLE_Y 58                   /* phia tren chua cho con rong nam tren chu "RO" */
+#define TCELL 3                      /* chu CARO: moi o cua mau chu = TCELL x TCELL diem */
 
 static HWND hwnd;
 static int running, chosen;
@@ -57,7 +58,7 @@ static unsigned *bg;                 /* nen da thu nho VW x VH (0x00RRGGBB) */
 static unsigned *fbPix;              /* khung dang ve */
 static HBITMAP fbBmp;
 static HDC fb;                       /* DC cua khung pixel */
-static HFONT fTitle, fText, fSmall;
+static HFONT fText, fSmall;
 static unsigned tick;
 typedef struct { RECT r; int id; } Hit;
 static Hit hits[16];
@@ -243,28 +244,33 @@ static int drW, drH, drX, drY;                   /* kich thuoc + goc tren-trai t
 static int titleW, titleH;
 static int letterL[4], letterR[4];               /* mep trai / phai tung chu (toa do trong mat na) */
 
+/* Mau chu CARO ve tay (9 cot x 11 hang, '#' = 1 o), kieu chu khoi cua game phieu luu cu. */
+static const char *const GLYPH[4][11] = {
+    { "..#####..", ".#######.", "###...###", "##.......", "##.......", "##.......",
+      "##.......", "##.......", "###...###", ".#######.", "..#####.." },                     /* C */
+    { "...###...", "..#####..", ".###.###.", ".##...##.", "###...###", "##.....##",
+      "#########", "#########", "##.....##", "##.....##", "##.....##" },                     /* A */
+    { "#######..", "########.", "##....###", "##.....##", "##....###", "########.",
+      "#######..", "##..###..", "##...###.", "##....###", "##.....##" },                     /* R */
+    { "..#####..", ".#######.", "###...###", "##.....##", "##.....##", "##.....##",
+      "##.....##", "##.....##", "###...###", ".#######.", "..#####.." },                     /* O */
+};
+
 static void buildTitleMask(void) {
-    static const char *L4[4] = { "C", "A", "R", "O" };
     memset(titleMask, 0, sizeof titleMask);
-    int x = 0, maxh = 0;
+    int x = 0;
     for (int i = 0; i < 4; i++) {
-        int w, h;
-        textMask(L4[i], fTitle, &w, &h);
-        int l = VW, r = -1;
-        for (int j = 0; j < h; j++)
-            for (int k = 0; k < w; k++)
-                if (mask[j][k]) { if (k < l) l = k; if (k > r) r = k; }
-        if (r < l) continue;
-        for (int j = 0; j < h && j < VH; j++)
-            for (int k = l; k <= r; k++)
-                if (mask[j][k] && x + k - l < VW) titleMask[j][x + k - l] = 1;
+        for (int r = 0; r < 11; r++)
+            for (int c = 0; c < 9; c++)
+                if (GLYPH[i][r][c] == '#')
+                    for (int dy = 0; dy < TCELL; dy++)
+                        for (int dx = 0; dx < TCELL; dx++) titleMask[r * TCELL + dy][x + c * TCELL + dx] = 1;
         letterL[i] = x;
-        letterR[i] = x + r - l;
-        x += r - l + 1 + 4;                       /* cach chu 4 diem */
-        if (h > maxh) maxh = h;
+        letterR[i] = x + 9 * TCELL - 1;
+        x += 9 * TCELL + TCELL;                   /* cach chu 1 o */
     }
-    titleW = x - 4;
-    titleH = maxh;
+    titleW = x - TCELL;
+    titleH = 11 * TCELL;
 }
 
 /* Mau 1 diem cua chu: vang kim nhieu bac theo chieu cao (kieu khoi kim loai). */
@@ -362,12 +368,13 @@ static void drawTitle(void) {
                 unsigned c = drSpr[j * drW + i];
                 if (c >> 24) pset(drX + i, drY + j, c & 0xFFFFFF);
             }
-    for (int j = 0; oy + j < cy - 3 && j < titleH; j++)
+    for (int j = 0; j < titleH; j++)              /* chu R ve lai tren rong, tru dai luoi kiem (cho mong quap) */
         for (int i = letterL[2]; i <= letterR[2]; i++)
-            if (titleMask[j][i]) {
+            if (titleMask[j][i] && (oy + j < cy - 3 || oy + j > cy + 2)) {
                 unsigned c = goldAt(j, top, bot);
                 if (j == 0 || !titleMask[j - 1][i]) c = RGBX(255, 255, 236);
                 else if (i == letterL[2] || !titleMask[j][i - 1]) c = mixx(c, RGBX(255, 255, 255), 0.4);
+                else if (j + 1 >= titleH || !titleMask[j + 1][i]) c = RGBX(110, 56, 14);
                 pset(ox + i, oy + j, c);
             }
 }
@@ -429,7 +436,7 @@ static void tickEmbers(void) {
     for (int i = 0; i < N_EMBER; i++) {
         if (!ember[i].alive) {
             er = er * 1103515245u + 12345u;
-            ember[i].x = 160 + (er >> 8) % 240;
+            ember[i].x = 10 + (er >> 8) % 380;
             ember[i].y = VH + (er >> 20) % 60;
             ember[i].vy = 0.25 + ((er >> 4) % 100) / 180.0;
             ember[i].ph = (er % 628) / 100.0;
@@ -461,16 +468,17 @@ static void drawFrame(void) {
         ptextC(cx, TITLE_Y + titleH + 4, sub, fSmall, RGBX(255, 226, 170), RGBX(14, 8, 10), 1);
     }
     drawMenu();
-    /* dong trang thai + huong dan, goc duoi ben phai */
-    char s1[80], s2[80], line[200];
+    /* trang thai goc duoi trai, huong dan goc duoi phai (2 ben bang menu) */
+    char s1[80], s2[80], h1[160];
     snprintf(s1, sizeof s1, tr(S_LOBBY_SOUND), tr(settings.soundOn ? S_ON : S_OFF));
     snprintf(s2, sizeof s2, tr(S_LOBBY_LANG), tr(S_LANG_NAME));
-    snprintf(line, sizeof line, "%s   %s", s1, s2);
-    int w1 = textWidth(line, fSmall), w2 = textWidth(tr(S_LOBBY_HINT), fSmall);
-    int bw = (w1 > w2 ? w1 : w2) + 10;
-    pdim(VW - bw - 4, VH - 25, bw, 22, 0.7, RGBX(8, 6, 14));
-    ptext(VW - bw + 1, VH - 25, line, fSmall, RGBX(170, 220, 200), RGBX(8, 6, 12), 1);
-    ptext(VW - bw + 1, VH - 14, tr(S_LOBBY_HINT), fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
+    snprintf(h1, sizeof h1, "%s", tr(S_LOBBY_HINT));
+    char *h2 = strchr(h1, '\n');
+    if (h2) *h2++ = 0; else h2 = "";
+    ptext(6, VH - 25, s1, fSmall, RGBX(170, 220, 200), RGBX(8, 6, 12), 1);
+    ptext(6, VH - 14, s2, fSmall, RGBX(170, 220, 200), RGBX(8, 6, 12), 1);
+    ptext(VW - 6 - textWidth(h1, fSmall), VH - 25, h1, fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
+    ptext(VW - 6 - textWidth(h2, fSmall), VH - 14, h2, fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
 }
 
 /* ================= cua so ================= */
@@ -588,7 +596,6 @@ static void setupCanvas(void) {
     fb = CreateCompatibleDC(NULL);
     fbBmp = CreateDIBSection(fb, &bi, DIB_RGB_COLORS, (void **)&fbPix, NULL, 0);
     SelectObject(fb, fbBmp);
-    fTitle = pixelFont("Palatino Linotype", 42, FW_BLACK);
     fText = pixelFont("Segoe UI", 12, FW_BOLD);
     fSmall = pixelFont("Segoe UI", 11, FW_NORMAL);
     buildBackground();
@@ -662,6 +669,6 @@ void guiLobbyShutdown(void) {
     bg = NULL;
     free(drSpr);
     drSpr = NULL;
-    HFONT all[] = { fTitle, fText, fSmall };
+    HFONT all[] = { fText, fSmall };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (all[i]) DeleteObject(all[i]);
 }
