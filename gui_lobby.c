@@ -1,11 +1,13 @@
-/* ===================== GUI_LOBBY: sanh cho do hoa (chu de fantasy) =====================
- * Ve tren 1 khung thiet ke LW x LH (1280 x 720). Khi ve ra cua so, khung nay duoc phong
- * theo ti le s = min(rong / LW, cao / LH) va dat giua cua so (phan thua 2 ben to mau toi),
- * nen phong to hay keo gian cua so thi sanh cho van can doi va nam giua.
+/* ===================== GUI_LOBBY: sanh cho do hoa kieu pixel art =====================
+ * Moi thu duoc ve tren 1 khung anh nho VW x VH (400 x 225) bang tung diem anh, roi phong
+ * len cua so theo boi so NGUYEN (x2, x3, x4...) va khong lam min -> diem anh vuong, sac canh
+ * nhu game phieu luu ngay xua. Khung luon nam giua cua so (phan thua to mau toi).
  *
- * Lop tinh (canh nen, logo CARO, kiem, rong, nen mo cua 2 the) ve 1 lan vao anh dem o do
- * phan giai gap LB_SS lan roi thu nho -> net, khong rang cua; chi ve lai khi doi kich thuoc.
- * Moi khung hinh (~30 lan/giay) chi ve them: tan lua bay, vien the, nut menu, chu.
+ *   - Nen: anh assets/sanh-cho.png (rong bay phun lua, lau dai...), thu nho ve 400 x 225.
+ *     Khong co anh thi ve bau troi dem don gian.
+ *   - Chu CARO: lay hinh chu tu font (khong khu rang cua) roi to mau tung diem: vang kim
+ *     nhieu bac, vien do sam + vien den, mep tren sang; thanh kiem pixel dam ngang qua.
+ *   - Bang menu pixel goc duoi ben trai, chu pixel co vien toi, tan lua bay len.
  */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0501
@@ -18,6 +20,7 @@
 #include <string.h>
 #include <wchar.h>
 #include <math.h>
+#include <stdlib.h>
 #include "gui_lobby.h"
 #include "lang.h"
 #include "model.h"
@@ -29,686 +32,386 @@
 #pragma comment(lib, "user32.lib")
 #endif
 
-#define LW 1280
-#define LH 720
-#define LB_SS 2                      /* ve lop tinh gap 2 lan roi thu nho */
+#define VW 400                       /* khung pixel ao */
+#define VH 225
 #define TIMER_ID 1
+#define BG_IMAGE L"assets\\sanh-cho.png"
 
-/* vi tri the Sanh cho (logic): o giua, du cho 6 nut */
-#define CARD_W 420
-#define MENU_X ((LW - CARD_W) / 2)
-#define CARD_Y 370
-#define CARD_H 284
-#define BTN_STEP 41
-#define BTN_H 35
+/* bo cuc (toa do pixel ao) */
+#define PANEL_X 8
+#define PANEL_Y 90
+#define PANEL_W 136
+#define ITEM_Y0 (PANEL_Y + 20)
+#define ITEM_STEP 15
+#define ITEM_H 13
+#define TITLE_CX 284                 /* tam chu CARO (ben phai, giua trang va lau dai) */
+#define TITLE_Y 36
 
 static HWND hwnd;
 static int running, chosen;
 static const char *const *menuItems;
 static int menuN, sel, hoverBtn = -1;
-static double scale = 1.0;           /* logic -> diem anh that */
-static int offX, offY;               /* goc tren-trai cua khung 1280x720 trong cua so */
-static HDC dc;
-static HFONT fLogo, fPanel, fItem, fItemB, fSym, fBody, fSmall, fBold, fSub;
-static HBITMAP sceneBmp;             /* lop tinh da ve (kich thuoc diem anh that) */
-static int sceneW, sceneH;
+static int lastMX = -1, lastMY = -1;   /* vi tri chuot lan truoc (-1: chua biet, vua hien cua so) */
+static int pxs = 3, offX, offY;      /* moi pixel ao = pxs x pxs diem anh that; goc khung trong cua so */
+static unsigned *bg;                 /* nen da thu nho VW x VH (0x00RRGGBB) */
+static unsigned *fbPix;              /* khung dang ve */
+static HBITMAP fbBmp;
+static HDC fb;                       /* DC cua khung pixel */
+static HFONT fTitle, fText, fSmall;
+static unsigned tick;
 typedef struct { RECT r; int id; } Hit;
 static Hit hits[16];
 static int hitCount;
 
-/* ================= mau + ve co ban ================= */
-static COLORREF mix(COLORREF a, COLORREF b, double t) {
-    if (t < 0) t = 0;
-    if (t > 1) t = 1;
-    return RGB((int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t),
-               (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
-               (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
+/* ================= diem anh ================= */
+#define RGBX(r, g, b) (((unsigned)(r) << 16) | ((unsigned)(g) << 8) | (unsigned)(b))
+static unsigned mixx(unsigned a, unsigned b, double t) {
+    int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255, br = (b >> 16) & 255, bgc = (b >> 8) & 255, bb = b & 255;
+    return RGBX(ar + (br - ar) * t, ag + (bgc - ag) * t, ab + (bb - ab) * t);
 }
+static void pset(int x, int y, unsigned c) { if (x >= 0 && y >= 0 && x < VW && y < VH) fbPix[y * VW + x] = c; }
+static unsigned pget(int x, int y) { return (x >= 0 && y >= 0 && x < VW && y < VH) ? fbPix[y * VW + x] : 0; }
+static void prect(int x, int y, int w, int h, unsigned c) {
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) pset(i, j, c);
+}
+static void pdim(int x, int y, int w, int h, double a, unsigned c) {   /* phu mau trong suot */
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) pset(i, j, mixx(pget(i, j), c, a));
+}
+static void hline(int x0, int x1, int y, unsigned c) { for (int x = x0; x <= x1; x++) pset(x, y, c); }
+static void vline(int x, int y0, int y1, unsigned c) { for (int y = y0; y <= y1; y++) pset(x, y, c); }
 
-static const WCHAR *W(const char *s) {
-    static WCHAR buf[6][512];
+static const WCHAR *Wc(const char *s) {
+    static WCHAR buf[4][512];
     static int k;
-    k = (k + 1) % 6;
+    k = (k + 1) % 4;
     if (!MultiByteToWideChar(CP_UTF8, 0, s ? s : "", -1, buf[k], 512)) buf[k][0] = 0;
     return buf[k];
 }
 
-static void fill(double x, double y, double w, double h, COLORREF c) {
-    RECT r = { (LONG)x, (LONG)y, (LONG)(x + w + 0.999), (LONG)(y + h + 0.999) };
-    SetDCBrushColor(dc, c);
-    FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
-}
+/* ================= chu pixel =================
+ * Ve chu bang font Windows KHONG khu rang cua vao 1 mat na nho, roi to tung diem len khung:
+ * vien toi 1 diem quanh chu (de doc duoc tren nen anh) + than chu 1 mau. */
+static unsigned char mask[VH][VW];
 
-static HPEN pen(COLORREF c, int w) {
-    LOGBRUSH lb = { BS_SOLID, c, 0 };
-    return ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, w, &lb, 0, NULL);
-}
-
-/* Ket thuc path dang mo: to + vien. lw = 0: khong vien. */
-static void finish(COLORREF fillC, COLORREF line, int lw, int doFill) {
-    HPEN p = lw > 0 ? pen(line, lw) : NULL;
-    HGDIOBJ op = SelectObject(dc, p ? (HGDIOBJ)p : GetStockObject(NULL_PEN));
-    SetDCBrushColor(dc, fillC);
-    HGDIOBJ ob = SelectObject(dc, doFill ? GetStockObject(DC_BRUSH) : GetStockObject(NULL_BRUSH));
-    if (doFill && lw > 0) StrokeAndFillPath(dc);
-    else if (doFill) FillPath(dc);
-    else StrokePath(dc);
-    SelectObject(dc, ob);
-    SelectObject(dc, op);
-    if (p) DeleteObject(p);
-}
-
-static void polyF(const POINT *p, int n, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); Polygon(dc, p, n); EndPath(dc);
-    finish(c, line, lw, 1);
-}
-
-/* Hinh kin bang Bezier: p[0] diem dau, sau do tung bo 3 diem. */
-static void blob(const POINT *p, int n, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); CloseFigure(dc); EndPath(dc);
-    finish(c, line, lw, 1);
-}
-
-static void blobPath(const POINT *p, int n) {
-    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); CloseFigure(dc); EndPath(dc);
-}
-
-/* To path dang mo bang dai mau doc tu c0 (y0) den c1 (y1). */
-static void gradClip(double x0, double y0, double x1, double y1, COLORREF c0, COLORREF c1) {
-    SaveDC(dc);
-    SelectClipPath(dc, RGN_AND);
-    for (double y = y0; y < y1; y += 1.5) fill(x0, y, x1 - x0, 2, mix(c0, c1, (y - y0) / (y1 - y0)));
-    RestoreDC(dc, -1);
-}
-
-static void seg(double x1, double y1, double x2, double y2, COLORREF c, int lw) {
-    BeginPath(dc); MoveToEx(dc, (int)x1, (int)y1, NULL); LineTo(dc, (int)x2, (int)y2); EndPath(dc);
-    finish(c, c, lw, 0);
-}
-
-static void ell(double l, double t, double r, double b, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); Ellipse(dc, (int)l, (int)t, (int)r, (int)b); EndPath(dc);
-    finish(c, line, lw, 1);
-}
-
-static void disc(double cx, double cy, double rad, COLORREF c) { ell(cx - rad, cy - rad, cx + rad, cy + rad, c, c, 0); }
-
-static void rbox(double x, double y, double w, double h, int rad, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); RoundRect(dc, (int)x, (int)y, (int)(x + w), (int)(y + h), rad, rad); EndPath(dc);
-    finish(c, line, lw, 1);
-}
-
-static void rboxLine(double x, double y, double w, double h, int rad, COLORREF line, int lw) {
-    BeginPath(dc); RoundRect(dc, (int)x, (int)y, (int)(x + w), (int)(y + h), rad, rad); EndPath(dc);
-    finish(0, line, lw, 0);
-}
-
-static int textW(const char *s, HFONT f) {
-    SIZE sz;
-    const WCHAR *w = W(s);
-    SelectObject(dc, f);
-    GetTextExtentPoint32W(dc, w, (int)wcslen(w), &sz);
-    return sz.cx;
-}
-
-static void text(double x, double y, const char *s, HFONT f, COLORREF c) {
-    const WCHAR *w = W(s);
-    SelectObject(dc, f);
-    SetTextColor(dc, c);
-    SetBkMode(dc, TRANSPARENT);
-    SetTextAlign(dc, TA_LEFT | TA_TOP);
-    TextOutW(dc, (int)x, (int)y, w, (int)wcslen(w));
-}
-
-static void textC(double cx, double y, const char *s, HFONT f, COLORREF c) { text(cx - textW(s, f) / 2.0, y, s, f, c); }
-
-/* ================= canh nen ================= */
-static unsigned rng;
-static int rnd(int n) { rng = rng * 1103515245u + 12345u; return (int)((rng >> 16) % (unsigned)n); }
-
-#define HORIZON 470
-static COLORREF skyAt(double y) {               /* bau troi dem chuyen sang anh lua o chan troi */
-    static const double ys[] = { 0, 220, 380, HORIZON };
-    static const COLORREF cs[] = { RGB(8, 8, 28), RGB(30, 22, 70), RGB(92, 38, 86), RGB(214, 104, 70) };
-    for (int i = 0; i < 3; i++)
-        if (y <= ys[i + 1]) return mix(cs[i], cs[i + 1], (y - ys[i]) / (ys[i + 1] - ys[i]));
-    return cs[3];
-}
-
-static void mountains(int baseY, int amp, int step, unsigned seed, COLORREF c, COLORREF snow) {
-    POINT p[80];
-    int n = 0;
-    rng = seed;
-    p[n].x = -20; p[n].y = LH; n++;
-    for (int x = -20; x <= LW + 40 && n < 76; x += step) {
-        p[n].x = x;
-        p[n].y = baseY - amp / 3 - rnd(amp);
-        n++;
-    }
-    p[n].x = LW + 40; p[n].y = LH; n++;
-    polyF(p, n, c, c, 0);
-    if (snow != (COLORREF)-1)                    /* tuyet tren cac dinh cao */
-        for (int i = 1; i < n - 1; i++)
-            if (p[i].y < baseY - amp * 2 / 3 && p[i - 1].y > p[i].y && p[i + 1].y > p[i].y) {
-                POINT s[3] = { { p[i].x, p[i].y }, { p[i].x - step / 4, p[i].y + amp / 6 }, { p[i].x + step / 4, p[i].y + amp / 6 } };
-                polyF(s, 3, snow, snow, 0);
-            }
-}
-
-static void castle(void) {                       /* lau dai tren vach da ben phai */
-    COLORREF k = RGB(14, 10, 26), win = RGB(255, 196, 92);
-    POINT cliff[6] = { { 930, LH }, { 960, 470 }, { 1010, 430 }, { 1120, 418 }, { 1190, 450 }, { 1230, LH } };
-    polyF(cliff, 6, k, k, 0);
-    struct { int x, w, top; } t[] = { { 1000, 34, 300 }, { 1046, 58, 340 }, { 1112, 30, 280 }, { 1150, 26, 330 } };
-    for (int i = 0; i < 4; i++) {
-        fill(t[i].x, t[i].top, t[i].w, 440 - t[i].top, k);
-        POINT roof[3] = { { t[i].x - 6, t[i].top }, { t[i].x + t[i].w / 2, t[i].top - 46 }, { t[i].x + t[i].w + 6, t[i].top } };
-        polyF(roof, 3, k, k, 0);
-        seg(t[i].x + t[i].w / 2, t[i].top - 46, t[i].x + t[i].w / 2, t[i].top - 64, k, 3);
-        POINT flag[3] = { { t[i].x + t[i].w / 2, t[i].top - 64 }, { t[i].x + t[i].w / 2 + 16, t[i].top - 59 }, { t[i].x + t[i].w / 2, t[i].top - 54 } };
-        polyF(flag, 3, RGB(150, 24, 24), RGB(150, 24, 24), 0);
-        for (int y = t[i].top + 18; y < 420; y += 34)
-            if ((y / 34 + i) % 2 == 0) { fill(t[i].x + t[i].w / 2 - 4, y, 8, 12, win); }
-    }
-    fill(1000, 380, 176, 60, k);                 /* tuong thanh co rang cua */
-    for (int x = 1000; x < 1176; x += 16) fill(x, 370, 9, 12, k);
-    fill(1080, 404, 16, 36, RGB(255, 170, 70)); /* cong sang */
-}
-
-#define MOON_X 196
-#define MOON_Y 140
-static void moon(void) {
-    double cx = MOON_X, cy = MOON_Y, r = 64;    /* quang sang: lam sau bang diem anh (moonGlow) */
-    disc(cx, cy, r, RGB(246, 238, 210));
-    disc(cx - 20, cy - 14, 12, RGB(226, 216, 186));
-    disc(cx + 18, cy + 18, 16, RGB(230, 220, 192));
-    disc(cx + 22, cy - 22, 7, RGB(226, 216, 186));
-}
-
-static void sceneBackground(void) {
-    for (int y = 0; y < LH; y += 2) fill(0, y, LW, 2, skyAt(y));
-    rng = 99;
-    for (int i = 0; i < 180; i++) {             /* sao */
-        int x = rnd(LW), y = rnd(360), b = 120 + rnd(135);
-        COLORREF c = mix(skyAt(y), RGB(b, b, 255), 0.85);
-        if (rnd(9) == 0) { disc(x, y, 2.2, c); } else fill(x, y, 1.6, 1.6, c);
-    }
-    moon();
-    for (int i = 0; i < 5; i++) {               /* may mong ngang troi */
-        int cx = 120 + i * 270 + rnd(60), cy = 250 + rnd(120), w = 220 + rnd(160);
-        ell(cx - w / 2, cy - 9, cx + w / 2, cy + 9, mix(skyAt(cy), RGB(255, 200, 220), 0.12), 0, 0);
-    }
-    mountains(470, 150, 64, 7, RGB(58, 40, 92), (COLORREF)-1);
-    mountains(520, 110, 46, 21, RGB(38, 26, 66), (COLORREF)-1);
-    castle();
-    for (int i = 0; i < 6; i++)                 /* suong mu */
-        fill(0, 520 + i * 10, LW, 10, mix(RGB(38, 26, 66), RGB(120, 80, 140), 0.18 - i * 0.025));
-    mountains(600, 70, 38, 33, RGB(18, 12, 34), (COLORREF)-1);
-    fill(0, 640, LW, 80, RGB(12, 9, 22));
-}
-
-/* ================= logo CARO + kiem ================= */
-static int letX[4], baseY = 300;
-static RECT letBox[4];                          /* hop bao tung chu (de dat kiem / rong) */
-
-static void letterPath(int i) {
-    static const WCHAR L4[4] = { L'C', L'A', L'R', L'O' };
-    SelectObject(dc, fLogo);
-    SetTextAlign(dc, TA_LEFT | TA_BASELINE);
-    SetBkMode(dc, TRANSPARENT);
-    BeginPath(dc);
-    TextOutW(dc, letX[i], baseY, &L4[i], 1);
-    EndPath(dc);
-}
-
-static void layoutLogo(void) {
-    static const WCHAR L4[4] = { L'C', L'A', L'R', L'O' };
-    SelectObject(dc, fLogo);
-    int wsum = 0, ws[4], gap = 10;
-    for (int i = 0; i < 4; i++) {
-        SIZE sz;
-        GetTextExtentPoint32W(dc, &L4[i], 1, &sz);
-        ws[i] = sz.cx;
-        wsum += sz.cx;
-    }
-    int x = LW / 2 - (wsum + 3 * gap) / 2;
-    for (int i = 0; i < 4; i++) {
-        letX[i] = x;
-        x += ws[i] + gap;
-        /* hop bao that cua net chu: lay tu path (toa do logic) */
-        letterPath(i);
-        int n = GetPath(dc, NULL, NULL, 0);
-        RECT b = { 100000, 100000, -100000, -100000 };
-        if (n > 0) {
-            POINT *pt = (POINT *)HeapAlloc(GetProcessHeap(), 0, sizeof(POINT) * n);
-            BYTE *ty = (BYTE *)HeapAlloc(GetProcessHeap(), 0, (size_t)n);
-            if (pt && ty && GetPath(dc, pt, ty, n) == n)
-                for (int k = 0; k < n; k++) {
-                    if (pt[k].x < b.left) b.left = pt[k].x;
-                    if (pt[k].x > b.right) b.right = pt[k].x;
-                    if (pt[k].y < b.top) b.top = pt[k].y;
-                    if (pt[k].y > b.bottom) b.bottom = pt[k].y;
-                }
-            if (pt) HeapFree(GetProcessHeap(), 0, pt);
-            if (ty) HeapFree(GetProcessHeap(), 0, ty);
-        }
-        AbortPath(dc);
-        letBox[i] = b;
-    }
-}
-
-/* 1 chu vang kim: vien den + vien do + ruot vang chuyen mau + anh sang manh. */
-static void drawLetter(int i) {
-    RECT b = letBox[i];
-    letterPath(i); finish(0, RGB(22, 6, 8), 22, 0);
-    letterPath(i); finish(0, RGB(120, 22, 18), 12, 0);
-    letterPath(i); finish(0, RGB(214, 150, 52), 5, 0);
-    letterPath(i);
-    {
-        SaveDC(dc);
-        SelectClipPath(dc, RGN_AND);
-        double h = b.bottom - b.top;
-        for (double y = b.top - 4; y < b.bottom + 4; y += 1.5) {
-            double t = (y - b.top) / h;
-            COLORREF c = t < 0.42 ? mix(RGB(255, 250, 214), RGB(250, 206, 92), t / 0.42)
-                                  : mix(RGB(232, 160, 44), RGB(150, 82, 18), (t - 0.42) / 0.58);
-            if (t > 0.40 && t < 0.46) c = RGB(255, 236, 160);          /* duong sang ngang (kim loai) */
-            fill(b.left - 4, y, b.right - b.left + 8, 2, c);
-        }
-        RestoreDC(dc, -1);
-    }
-    letterPath(i); finish(0, RGB(255, 244, 196), 2, 0);
-}
-
-static void sword(void) {
-    /* kiem nam ngang hoi nghieng: chuoi ben trai chu C, mui nho ra sau chu O */
-    double cy = (letBox[0].top + letBox[0].bottom) / 2.0 + 6;
-    double x0 = letBox[0].left - 150, x1 = letBox[3].right + 110;
-    double L = x1 - x0, ang = -4.0 * 3.14159265 / 180.0;
-    XFORM rot = { (FLOAT)cos(ang), (FLOAT)sin(ang), (FLOAT)-sin(ang), (FLOAT)cos(ang), (FLOAT)x0, (FLOAT)cy };
-    SaveDC(dc);
-    ModifyWorldTransform(dc, &rot, MWT_LEFTMULTIPLY);
-    COLORREF ol = RGB(26, 30, 40);
-    /* luoi kiem: nua tren sang, nua duoi toi (canh vat), ranh giua */
-    POINT blade[5] = { { 112, -15 }, { (LONG)(L - 70), -15 }, { (LONG)L, 0 }, { (LONG)(L - 70), 15 }, { 112, 15 } };
-    BeginPath(dc); Polygon(dc, blade, 5); EndPath(dc);
-    gradClip(100, -16, L + 2, 17, RGB(250, 252, 255), RGB(120, 132, 150));
-    BeginPath(dc); Polygon(dc, blade, 5); EndPath(dc); finish(0, ol, 3, 0);
-    seg(126, 0, L - 110, 0, RGB(110, 122, 142), 4);
-    seg(126, -4, L - 120, -4, RGB(255, 255, 255), 2);
-    /* chuoi boc da + day vang */
-    POINT grip[4] = { { 22, -10 }, { 96, -10 }, { 96, 10 }, { 22, 10 } };
-    polyF(grip, 4, RGB(74, 40, 20), ol, 3);
-    for (int x = 28; x < 92; x += 11) seg(x, -9, x + 7, 9, RGB(214, 160, 60), 3);
-    /* chan kiem cong 2 dau */
-    POINT guard[] = { { 94, -58 }, { 112, -50 }, { 112, 50 }, { 94, 58 }, { 86, 40 }, { 86, -40 } };
-    BeginPath(dc); Polygon(dc, guard, 6); EndPath(dc);
-    gradClip(80, -60, 116, 60, RGB(255, 226, 120), RGB(160, 100, 24));
-    BeginPath(dc); Polygon(dc, guard, 6); EndPath(dc); finish(0, ol, 3, 0);
-    ell(84, -74, 112, -46, RGB(240, 190, 70), ol, 3);
-    ell(84, 46, 112, 74, RGB(200, 140, 40), ol, 3);
-    ell(88, -12, 110, 12, RGB(40, 130, 230), ol, 3);           /* ngoc xanh */
-    disc(95, -4, 3.5, RGB(200, 236, 255));
-    /* num kiem + ngoc do */
-    ell(0, -18, 30, 18, RGB(232, 180, 60), ol, 3);
-    ell(7, -9, 23, 9, RGB(200, 24, 40), RGB(110, 10, 20), 2);
-    disc(13, -4, 2.5, RGB(255, 190, 200));
-    RestoreDC(dc, -1);
-}
-
-/* ================= rong do =================
- * Ve trong he toa do rieng 320 x 300: chu R chiem x 40..150, chu O x 170..280, mep tren chu o y = 180.
- * Duoc phong / dat theo hop bao that cua chu R va O. */
-#define DR_DARK RGB(34, 6, 8)
-
-/* Net Bezier ho. */
-static void curveP(const POINT *p, int n, COLORREF c, int lw) {
-    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); EndPath(dc);
-    finish(c, c, lw, 0);
-}
-
-/* To path dang mo bang 3 diem mau doc (sang tren - giua - toi duoi), roi vien toi. */
-static void shade3(const POINT *p, int n, COLORREF c0, COLORREF c1, COLORREF c2, int y0, int y1, int outline) {
-    blobPath(p, n);
-    SaveDC(dc);
-    SelectClipPath(dc, RGN_AND);
-    for (double y = y0; y < y1; y += 1.0) {
-        double t = (y - y0) / (double)(y1 - y0);
-        fill(-80, y, 480, 1.6, t < 0.5 ? mix(c0, c1, t * 2) : mix(c1, c2, (t - 0.5) * 2));
-    }
-    RestoreDC(dc, -1);
-    if (outline > 0) { blobPath(p, n); finish(0, DR_DARK, outline, 0); }
-}
-
-/* Van vay: cac hang vong cung nho so le, chi ve ben trong path. */
-static void scales(const POINT *p, int n, int x0, int y0, int x1, int y1, int step, COLORREF c) {
-    blobPath(p, n);
-    SaveDC(dc);
-    SelectClipPath(dc, RGN_AND);
-    HPEN pn = pen(c, 1);
-    HGDIOBJ op = SelectObject(dc, pn);
-    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    int row = 0;
-    for (int y = y0; y < y1; y += step * 2 / 3, row++)
-        for (int x = x0 + (row % 2) * step / 2; x < x1; x += step)
-            Arc(dc, x - step / 2, y - step / 2, x + step / 2, y + step / 2, x + step / 2, y, x - step / 2, y);
-    SelectObject(dc, ob);
-    SelectObject(dc, op);
-    DeleteObject(pn);
-    RestoreDC(dc, -1);
-}
-
-/* Mong vuot cong: goc (x, y), mui cong xuong-truoc, chieu dai len. */
-static void talon(int x, int y, int len, int dir) {
-    POINT c[] = { { x - 4, y }, { x - 4 + dir * 2, y + len / 2 }, { x + dir * (len / 3), y + len }, { x + dir * (len / 2), y + len + 2 },
-                  { x + dir * 2, y + len / 2 + 2 }, { x + 4, y + len / 3 }, { x + 4, y } };
-    shade3(c, 7, RGB(250, 244, 224), RGB(214, 200, 168), RGB(120, 96, 64), y, y + len + 3, 2);
-}
-
-/* Gai nhon: chan (x0,y0)-(x1,y1), dinh (tx,ty). */
-static void spike(int x0, int y0, int x1, int y1, int tx, int ty) {
-    POINT s[3] = { { x0, y0 }, { tx, ty }, { x1, y1 } };
-    polyF(s, 3, RGB(96, 14, 18), DR_DARK, 2);
-    seg(x0 + (tx - x0) / 3, y0 + (ty - y0) / 3, tx, ty, RGB(170, 50, 44), 1);
-}
-
-static void dragon(void) {
-    double k = (letBox[3].right - letBox[2].left) / 300.0;      /* ca con rong ~ be ngang chu "RO" */
-    XFORM xf = { (FLOAT)k, 0, 0, (FLOAT)k, (FLOAT)(letBox[3].right - 288 * k), (FLOAT)(letBox[2].top - 182 * k) };
-    SaveDC(dc);
-    ModifyWorldTransform(dc, &xf, MWT_LEFTMULTIPLY);
-    const COLORREF hiR = RGB(236, 92, 70), midR = RGB(176, 30, 30), loR = RGB(84, 10, 14);
-
-    /* ---- canh xa (sau than, toi hon) ---- */
-    POINT farWing[] = { { 150, 112 },
-                        { 164, 84 }, { 180, 58 }, { 196, 40 },
-                        { 196, 40 }, { 194, 18 }, { 200, -4 },
-                        { 210, 14 }, { 222, 4 }, { 236, -18 },
-                        { 232, 20 }, { 224, 60 }, { 196, 110 } };
-    shade3(farWing, 13, RGB(120, 26, 30), RGB(80, 12, 18), RGB(50, 6, 10), -18, 112, 3);
-    seg(150, 112, 196, 40, RGB(110, 22, 24), 6);
-    seg(196, 40, 200, -4, RGB(110, 22, 24), 3);
-    seg(196, 40, 236, -18, RGB(110, 22, 24), 3);
-
-    /* ---- duoi cuon xuong canh phai chu O ---- */
-    POINT tail[] = { { 254, 138 },
-                     { 300, 134 }, { 336, 168 }, { 332, 212 },
-                     { 328, 250 }, { 312, 272 }, { 296, 286 },
-                     { 292, 282 }, { 290, 280 }, { 290, 278 },
-                     { 304, 262 }, { 314, 240 }, { 312, 212 },
-                     { 310, 182 }, { 290, 166 }, { 256, 172 } };
-    shade3(tail, 16, hiR, midR, loR, 134, 288, 3);
-    scales(tail, 16, 250, 138, 340, 290, 9, RGB(130, 22, 24));
-    POINT tailBelly[] = { { 292, 166 }, { 306, 178 }, { 314, 196 }, { 314, 214 },
-                          { 314, 238 }, { 306, 258 }, { 292, 278 },
-                          { 302, 258 }, { 308, 238 }, { 308, 214 },
-                          { 306, 194 }, { 300, 178 }, { 292, 166 } };
-    shade3(tailBelly, 13, RGB(238, 190, 120), RGB(200, 140, 80), RGB(150, 96, 52), 166, 280, 0);
-    spike(300, 140, 312, 146, 316, 126);
-    spike(322, 166, 330, 178, 344, 160);
-    spike(332, 204, 332, 218, 350, 206);
-    spike(326, 238, 320, 252, 342, 252);
-    POINT spade[] = { { 280, 274 }, { 300, 268 }, { 318, 278 }, { 300, 284 }, { 296, 312 }, { 290, 286 } };
-    polyF(spade, 6, RGB(120, 16, 20), DR_DARK, 3);
-
-    /* ---- canh gan: canh doi lon dang len, mang chuyen sang o mep (nguoc sang) ---- */
-    POINT wing[] = { { 168, 118 },
-                     { 186, 96 }, { 202, 82 }, { 214, 68 },
-                     { 222, 54 }, { 230, 40 }, { 236, 24 },
-                     { 246, 8 }, { 254, -8 }, { 264, -22 },
-                     { 278, -2 }, { 298, -2 }, { 318, -2 },
-                     { 318, 20 }, { 330, 32 }, { 344, 44 },
-                     { 332, 66 }, { 330, 86 }, { 336, 106 },
-                     { 306, 110 }, { 282, 120 }, { 262, 136 },
-                     { 236, 132 }, { 200, 126 }, { 168, 118 } };
-    shade3(wing, 25, RGB(236, 110, 70), RGB(170, 36, 34), RGB(96, 12, 18), -22, 136, 3);
-    COLORREF vein = RGB(120, 20, 22);
-    POINT v1[] = { { 236, 24 }, { 250, 52 }, { 276, 82 }, { 310, 104 } }; curveP(v1, 4, vein, 1);
-    POINT v2[] = { { 236, 24 }, { 266, 30 }, { 298, 40 }, { 330, 70 } }; curveP(v2, 4, vein, 1);
-    POINT v3[] = { { 236, 24 }, { 258, 12 }, { 286, 8 }, { 312, 10 } }; curveP(v3, 4, vein, 1);
-    POINT v4[] = { { 214, 68 }, { 236, 90 }, { 256, 108 }, { 270, 126 } }; curveP(v4, 4, vein, 1);
-    COLORREF boneC = RGB(132, 26, 26), boneH = RGB(214, 84, 66);
-    seg(168, 118, 214, 68, boneC, 10); seg(168, 116, 212, 66, boneH, 2);      /* canh tay */
-    seg(214, 68, 236, 24, boneC, 8);   seg(213, 66, 234, 23, boneH, 2);
-    seg(236, 24, 264, -22, boneC, 5);  seg(236, 24, 318, -2, boneC, 5);        /* ngon canh */
-    seg(236, 24, 344, 44, boneC, 4);   seg(236, 24, 336, 106, boneC, 4);
-    ell(229, 17, 243, 31, RGB(156, 34, 32), DR_DARK, 2);                        /* khop co tay */
-    POINT thumb[] = { { 234, 18 }, { 228, 6 }, { 224, -2 }, { 230, -8 }, { 234, 0 }, { 238, 8 }, { 240, 18 } };
-    shade3(thumb, 7, RGB(250, 240, 214), RGB(206, 190, 156), RGB(120, 96, 64), -8, 18, 2);
-
-    /* ---- dui sau (sau than) ---- */
-    POINT thigh[] = { { 214, 132 }, { 240, 114 }, { 278, 130 }, { 270, 164 },
-                      { 266, 180 }, { 252, 188 }, { 236, 186 },
-                      { 218, 184 }, { 206, 166 }, { 214, 132 } };
-    shade3(thigh, 10, hiR, midR, loR, 114, 188, 3);
-    POINT muscle[] = { { 228, 132 }, { 246, 124 }, { 266, 136 }, { 262, 158 } };
-    curveP(muscle, 4, RGB(238, 110, 84), 2);
-
-    /* ---- than: gu lung, bung vay kem ---- */
-    POINT body[] = { { 118, 182 },
-                     { 98, 166 }, { 100, 132 }, { 124, 114 },
-                     { 150, 96 }, { 204, 90 }, { 236, 104 },
-                     { 262, 116 }, { 276, 140 }, { 270, 170 },
-                     { 262, 184 }, { 240, 186 }, { 210, 186 },
-                     { 170, 188 }, { 140, 188 }, { 118, 182 } };
-    shade3(body, 16, hiR, midR, loR, 90, 188, 3);
-    scales(body, 16, 100, 96, 280, 172, 11, RGB(140, 24, 26));
-    POINT belly[] = { { 112, 170 }, { 150, 164 }, { 214, 166 }, { 258, 172 },
-                      { 254, 182 }, { 214, 188 }, { 150, 190 }, { 116, 184 }, { 112, 178 }, { 112, 170 } };
-    shade3(belly, 10, RGB(244, 206, 140), RGB(214, 158, 92), RGB(150, 96, 52), 164, 190, 2);
-    for (int x = 124; x < 254; x += 12) seg(x, 168, x - 3, 186, RGB(170, 110, 58), 1);
-    POINT rim[] = { { 108, 128 }, { 140, 100 }, { 200, 90 }, { 254, 112 } };
-    curveP(rim, 4, RGB(255, 150, 120), 2);
-    static const int bs[][3] = { { 120, 112, 12 }, { 140, 100, 14 }, { 162, 93, 16 }, { 186, 90, 16 }, { 208, 92, 15 }, { 230, 100, 13 }, { 250, 110, 11 }, { 266, 124, 9 } };
-    for (int i = 0; i < 8; i++)                    /* gai lung */
-        spike(bs[i][0] - 7, bs[i][1] + 4, bs[i][0] + 7, bs[i][1] + 5, bs[i][0] + 4, bs[i][1] - bs[i][2]);
-    /* ban chan sau + mong bam dau chu O */
-    POINT foot[] = { { 236, 176 }, { 250, 172 }, { 262, 176 }, { 264, 186 }, { 250, 188 }, { 234, 188 } };
-    polyF(foot, 6, RGB(150, 24, 26), DR_DARK, 2);
-    talon(236, 184, 14, -1); talon(248, 186, 15, -1); talon(260, 184, 13, 1);
-
-    /* ---- co cong chu S, vay bung kem phia truoc ---- */
-    POINT neck[] = { { 104, 158 },
-                     { 84, 132 }, { 70, 106 }, { 66, 84 },
-                     { 72, 72 }, { 82, 66 }, { 92, 64 },
-                     { 98, 88 }, { 116, 104 }, { 146, 104 },
-                     { 132, 120 }, { 118, 140 }, { 104, 158 } };
-    shade3(neck, 13, hiR, midR, loR, 64, 158, 3);
-    scales(neck, 13, 64, 64, 150, 160, 9, RGB(140, 24, 26));
-    POINT throat[] = { { 102, 156 }, { 86, 134 }, { 74, 110 }, { 70, 86 },
-                       { 78, 88 }, { 82, 108 }, { 94, 128 },
-                       { 104, 144 }, { 110, 150 }, { 102, 156 } };
-    shade3(throat, 10, RGB(244, 206, 140), RGB(214, 158, 92), RGB(160, 104, 58), 86, 156, 2);
-    for (int i = 0; i < 7; i++) {                  /* van ngang tren vay co */
-        double t = i / 7.0;
-        int x = (int)(72 + t * 28), y = (int)(92 + t * 58);
-        seg(x - 3, y, x + 8, y - 3, RGB(170, 110, 58), 1);
-    }
-    POINT nrim[] = { { 92, 70 }, { 96, 90 }, { 112, 102 }, { 140, 104 } };
-    curveP(nrim, 4, RGB(255, 150, 120), 2);
-    for (int i = 0; i < 4; i++) {                  /* gai sau gay */
-        int x = 90 + i * 14, y = 70 + i * 10;
-        spike(x - 2, y + 6, x + 8, y + 10, x + 12, y - 6);
-    }
-
-    /* ---- chan truoc bam dau chu R ---- */
-    POINT upper[] = { { 112, 136 }, { 130, 126 }, { 150, 132 }, { 152, 150 },
-                      { 152, 160 }, { 146, 168 }, { 138, 170 },
-                      { 128, 166 }, { 116, 156 }, { 112, 136 } };
-    shade3(upper, 10, hiR, midR, loR, 126, 170, 3);           /* bap tay */
-    POINT fore[] = { { 134, 158 }, { 150, 160 }, { 148, 172 }, { 138, 182 },
-                     { 132, 188 }, { 120, 188 }, { 116, 184 },
-                     { 120, 176 }, { 128, 168 }, { 134, 158 } };
-    shade3(fore, 10, RGB(220, 66, 54), midR, loR, 158, 188, 3);  /* cang tay gap xuong */
-    POINT armHi[] = { { 118, 134 }, { 130, 128 }, { 144, 130 }, { 150, 142 } };
-    curveP(armHi, 4, RGB(250, 140, 110), 2);
-    talon(114, 184, 14, -1); talon(126, 186, 15, -1); talon(138, 184, 13, 1);
-
-    /* ---- sung (sau dau) ---- */
-    POINT horn2[] = { { 78, 46 }, { 92, 28 }, { 108, 14 }, { 126, 2 }, { 114, 20 }, { 100, 36 }, { 88, 54 } };
-    shade3(horn2, 7, RGB(214, 200, 168), RGB(160, 136, 100), RGB(96, 76, 52), 2, 54, 2);
-    POINT horn[] = { { 84, 52 }, { 104, 32 }, { 130, 12 }, { 158, -6 }, { 140, 20 }, { 116, 42 }, { 98, 60 } };
-    shade3(horn, 7, RGB(252, 246, 226), RGB(214, 196, 158), RGB(112, 88, 58), -6, 60, 2);
-    for (int i = 1; i < 5; i++) {                  /* vong go tren sung */
-        double t = i / 5.0;
-        int x = (int)(92 + t * 60), y = (int)(54 - t * 56);
-        seg(x - 4, y - 6, x + 3, y + 5, RGB(150, 126, 90), 1);
-    }
-
-    /* ---- ham duoi (ha xuong, dang gam) ---- */
-    POINT jaw[] = { { 84, 82 },
-                    { 62, 88 }, { 36, 96 }, { 14, 102 },
-                    { 6, 104 }, { 8, 110 }, { 16, 110 },
-                    { 40, 106 }, { 62, 100 }, { 84, 90 } };
-    shade3(jaw, 10, RGB(206, 48, 40), RGB(150, 24, 26), RGB(80, 10, 14), 82, 110, 3);
-    POINT mouth[] = { { 76, 74 }, { 50, 74 }, { 26, 74 }, { 8, 72 },
-                      { 10, 86 }, { 12, 98 }, { 16, 100 },
-                      { 40, 94 }, { 62, 88 }, { 80, 82 } };
-    blob(mouth, 10, RGB(64, 6, 10), RGB(64, 6, 10), 0);
-    POINT tongue[] = { { 70, 84 }, { 50, 88 }, { 30, 90 }, { 18, 92 }, { 30, 94 }, { 50, 92 }, { 70, 86 } };
-    blob(tongue, 7, RGB(196, 54, 70), RGB(120, 20, 34), 1);
-    for (int x = 12; x < 66; x += 8) {             /* rang tren + duoi */
-        int len = x < 30 ? 10 : 7;
-        POINT t1[3] = { { x, 73 }, { x + 5, 73 }, { x + 2, 73 + len } };
-        polyF(t1, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
-        int jy = 101 - (x - 12) * 12 / 54;
-        POINT t2[3] = { { x + 2, jy }, { x + 7, jy - 1 }, { x + 4, jy - len + 2 } };
-        polyF(t2, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
-    }
-
-    /* ---- so tren: mom dai, go may nang ---- */
-    POINT head[] = { { 102, 70 },
-                     { 100, 54 }, { 92, 42 }, { 76, 38 },
-                     { 60, 36 }, { 44, 42 }, { 30, 48 },
-                     { 16, 52 }, { 4, 58 }, { 2, 66 },
-                     { 2, 72 }, { 6, 76 }, { 12, 76 },
-                     { 36, 76 }, { 60, 76 }, { 84, 80 },
-                     { 94, 80 }, { 102, 76 }, { 102, 70 } };
-    shade3(head, 19, RGB(244, 110, 84), RGB(190, 36, 34), RGB(104, 14, 18), 36, 80, 3);
-    scales(head, 19, 30, 40, 100, 78, 8, RGB(150, 26, 28));
-    POINT ridge[] = { { 92, 46 }, { 78, 40 }, { 60, 38 }, { 44, 44 }, { 30, 50 }, { 16, 54 } };
-    HPEN rp = pen(RGB(255, 170, 140), 2);              /* anh trang tren song mui */
-    HGDIOBJ orp = SelectObject(dc, rp);
-    Polyline(dc, ridge, 6);
-    SelectObject(dc, orp);
-    DeleteObject(rp);
-    /* go may + mat vang phat sang, dong tu khe */
-    for (int i = 4; i >= 1; i--) disc(60, 54, 6 + i * 3, mix(RGB(150, 30, 26), RGB(255, 190, 60), 0.18 * (5 - i)));
-    POINT eye[] = { { 50, 56 }, { 56, 49 }, { 66, 48 }, { 72, 54 }, { 66, 60 }, { 56, 60 } };
-    polyF(eye, 6, RGB(255, 214, 64), RGB(120, 60, 10), 1);
-    POINT pupil[] = { { 61, 48 }, { 63, 54 }, { 61, 60 }, { 59, 54 } };
-    polyF(pupil, 4, RGB(20, 6, 6), RGB(20, 6, 6), 0);
-    disc(66, 51, 1.4, RGB(255, 255, 230));
-    POINT brow[] = { { 44, 48 }, { 54, 40 }, { 70, 40 }, { 82, 46 }, { 70, 45 }, { 56, 45 } };
-    polyF(brow, 6, RGB(110, 16, 20), DR_DARK, 2);
-    POINT nos[] = { { 10, 58 }, { 16, 55 }, { 20, 58 }, { 14, 60 } };
-    polyF(nos, 4, RGB(40, 4, 6), RGB(40, 4, 6), 0);
-    spike(92, 78, 100, 70, 116, 80);                   /* gai ma */
-    spike(96, 70, 102, 60, 118, 64);
-    spike(98, 60, 100, 50, 114, 50);
-
-    /* ---- hoi lua tu mieng ---- */
-    POINT fire[] = { { 8, 86 }, { -14, 76 }, { -34, 82 }, { -58, 70 },
-                     { -50, 86 }, { -70, 94 }, { -46, 98 },
-                     { -28, 104 }, { -12, 98 }, { 8, 94 } };
-    shade3(fire, 10, RGB(255, 226, 120), RGB(255, 140, 40), RGB(220, 60, 24), 70, 104, 0);
-    POINT core[] = { { 6, 90 }, { -12, 84 }, { -30, 88 }, { -42, 88 }, { -28, 94 }, { -12, 96 }, { 6, 92 } };
-    blob(core, 7, RGB(255, 248, 210), RGB(255, 248, 210), 0);
-    RestoreDC(dc, -1);
-}
-
-static void logo(void) {
-    layoutLogo();
-    for (int i = 0; i < 4; i++) drawLetter(i);
-    sword();
-    drawLetter(1);                               /* kiem luon ra sau chu A ... */
-    drawLetter(3);                               /* ... va chu O -> trong nhu dam xuyen */
-    dragon();
-}
-
-/* ================= lop tinh (dem) ================= */
-static void blendRect(unsigned char *px, int pw, int ph, double x, double y, double w, double h, double rad,
-                      COLORREF c, double a) {
-    int X0 = (int)(x * scale), Y0 = (int)(y * scale), X1 = (int)((x + w) * scale), Y1 = (int)((y + h) * scale);
-    double R = rad * scale;
-    for (int yy = Y0; yy < Y1; yy++) {
-        if (yy < 0 || yy >= ph) continue;
-        for (int xx = X0; xx < X1; xx++) {
-            if (xx < 0 || xx >= pw) continue;
-            double dx = xx < X0 + R ? X0 + R - xx : (xx > X1 - R ? xx - (X1 - R) : 0);
-            double dy = yy < Y0 + R ? Y0 + R - yy : (yy > Y1 - R ? yy - (Y1 - R) : 0);
-            if (dx * dx + dy * dy > R * R) continue;
-            unsigned char *q = px + ((size_t)yy * pw + xx) * 4;
-            q[0] = (unsigned char)(q[0] * (1 - a) + GetBValue(c) * a);
-            q[1] = (unsigned char)(q[1] * (1 - a) + GetGValue(c) * a);
-            q[2] = (unsigned char)(q[2] * (1 - a) + GetRValue(c) * a);
-        }
-    }
-}
-
-static void buildScene(int pw, int ph) {
-    if (sceneBmp) { DeleteObject(sceneBmp); sceneBmp = NULL; }
-    int bw = pw * LB_SS, bh = ph * LB_SS;
+static void textMask(const char *s, HFONT f, int *w, int *h) {
+    const WCHAR *ws = Wc(s);
+    int n = (int)wcslen(ws);
+    HDC m = CreateCompatibleDC(NULL);
     BITMAPINFO bi;
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
-    bi.bmiHeader.biWidth = bw;
-    bi.bmiHeader.biHeight = -bh;
+    bi.bmiHeader.biWidth = VW;
+    bi.bmiHeader.biHeight = -VH;
     bi.bmiHeader.biPlanes = 1;
     bi.bmiHeader.biBitCount = 32;
-    void *big = NULL, *out = NULL;
-    HDC mem = CreateCompatibleDC(NULL);
-    HBITMAP hb = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &big, NULL, 0);
-    if (!hb) { DeleteDC(mem); return; }
-    HGDIOBJ old = SelectObject(mem, hb);
-    SetGraphicsMode(mem, GM_ADVANCED);
-    XFORM xf = { (FLOAT)(scale * LB_SS), 0, 0, (FLOAT)(scale * LB_SS), 0, 0 };
-    SetWorldTransform(mem, &xf);
-    HDC keep = dc;
-    dc = mem;
-    sceneBackground();
-    logo();
-    dc = keep;
+    void *bits;
+    HBITMAP b = CreateDIBSection(m, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    HGDIOBJ ob = SelectObject(m, b);
+    HGDIOBJ of = SelectObject(m, f);
+    SIZE sz;
+    GetTextExtentPoint32W(m, ws, n, &sz);
+    memset(bits, 0, (size_t)VW * VH * 4);
+    SetBkMode(m, TRANSPARENT);
+    SetTextColor(m, RGB(255, 255, 255));
+    TextOutW(m, 2, 2, ws, n);
     GdiFlush();
-    bi.bmiHeader.biWidth = pw;
-    bi.bmiHeader.biHeight = -ph;
-    sceneBmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &out, NULL, 0);
-    if (sceneBmp) {
-        const unsigned char *s = (const unsigned char *)big;
-        unsigned char *d = (unsigned char *)out;
-        for (int y = 0; y < ph; y++)
-            for (int x = 0; x < pw; x++) {
-                int sum[3] = { 0, 0, 0 };
-                for (int dy = 0; dy < LB_SS; dy++) {
-                    const unsigned char *p = s + ((size_t)(y * LB_SS + dy) * bw + (size_t)x * LB_SS) * 4;
-                    for (int dx = 0; dx < LB_SS; dx++, p += 4) { sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2]; }
-                }
-                /* lam toi 4 goc (vignette) + quang sang mem quanh trang */
-                double nx = (x - pw / 2.0) / (pw / 2.0), ny = (y - ph / 2.0) / (ph / 2.0);
-                double v = 1.0 - 0.45 * (nx * nx * 0.6 + ny * ny * 0.9);
-                if (v < 0.35) v = 0.35;
-                double mx = x / scale - MOON_X, my = y / scale - MOON_Y, md = sqrt(mx * mx + my * my), glow = 0;
-                if (md > 60 && md < 260) { glow = 1 - (md - 60) / 200.0; glow = glow * glow * 70; }
-                unsigned char *q = d + ((size_t)y * pw + x) * 4;
-                double ch[3];
-                for (int k = 0; k < 3; k++) ch[k] = sum[k] / (double)(LB_SS * LB_SS) * v;
-                ch[0] += glow * 0.80; ch[1] += glow * 0.92; ch[2] += glow;           /* B G R: anh trang vang nhat */
-                for (int k = 0; k < 3; k++) q[k] = (unsigned char)(ch[k] > 255 ? 255 : ch[k]);
-                q[3] = 255;
-            }
-        /* nen mo cua 2 the (trong suot ~ 78%) */
-        blendRect(d, pw, ph, MENU_X, CARD_Y, CARD_W, CARD_H, 18, RGB(10, 8, 20), 0.80);
-        blendRect(d, pw, ph, 340, 660, 600, 50, 24, RGB(6, 5, 14), 0.55);
-    }
-    SelectObject(mem, old);
-    DeleteObject(hb);
-    DeleteDC(mem);
-    sceneW = pw;
-    sceneH = ph;
+    memset(mask, 0, sizeof mask);
+    const unsigned *p = (const unsigned *)bits;
+    for (int y = 0; y < VH; y++)
+        for (int x = 0; x < VW; x++) mask[y][x] = (p[y * VW + x] & 0xFF) > 127;
+    SelectObject(m, of);
+    SelectObject(m, ob);
+    DeleteObject(b);
+    DeleteDC(m);
+    *w = sz.cx + 4 < VW ? sz.cx + 4 : VW;
+    *h = sz.cy + 4 < VH ? sz.cy + 4 : VH;
 }
 
-/* ================= phan ve moi khung hinh ================= */
-#define N_EMBER 34
+static int textWidth(const char *s, HFONT f) { int w, h; textMask(s, f, &w, &h); return w - 4; }
+
+/* Chu pixel tai (x, y), mau c, vien toi o (outline = 0: khong vien). */
+static void ptext(int x, int y, const char *s, HFONT f, unsigned c, unsigned o, int outline) {
+    int w, h;
+    textMask(s, f, &w, &h);
+    if (outline)
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++) {
+                if (mask[j][i]) continue;
+                int nb = 0;
+                for (int dj = -1; dj <= 1 && !nb; dj++)
+                    for (int di = -1; di <= 1 && !nb; di++) {
+                        int jj = j + dj, ii = i + di;
+                        if (jj >= 0 && ii >= 0 && jj < VH && ii < VW && mask[jj][ii]) nb = 1;
+                    }
+                if (nb) pset(x + i - 2, y + j - 2, o);
+            }
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++)
+            if (mask[j][i]) pset(x + i - 2, y + j - 2, c);
+}
+
+static void ptextC(int cx, int y, const char *s, HFONT f, unsigned c, unsigned o, int outline) {
+    ptext(cx - textWidth(s, f) / 2, y, s, f, c, o, outline);
+}
+
+/* ================= nen ================= */
+typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
+typedef struct { UINT w, h; INT stride; INT fmt; void *scan0; UINT_PTR reserved; } GpBits;
+typedef struct { INT x, y, w, h; } GpRect;
+
+/* Doc PNG/JPG bang GDI+ (goi dong qua gdiplus.dll). Tra ve diem anh BGRA (phai free), NULL neu loi. */
+static unsigned char *loadImage(const WCHAR *path, int *w, int *h) {
+    WCHAR full[MAX_PATH];
+    wcscpy(full, path);
+    if (GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) {        /* thu canh file .exe */
+        DWORD n = GetModuleFileNameW(NULL, full, MAX_PATH);
+        while (n > 0 && full[n - 1] != L'\\' && full[n - 1] != L'/') n--;
+        full[n] = 0;
+        if (wcslen(full) + wcslen(path) + 1 > MAX_PATH) return NULL;
+        wcscat(full, path);
+        if (GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) return NULL;
+    }
+    HMODULE gp = LoadLibraryW(L"gdiplus.dll");
+    if (!gp) return NULL;
+    typedef int (WINAPI *FStart)(ULONG_PTR *, const GpStartIn *, void *);
+    typedef void (WINAPI *FStop)(ULONG_PTR);
+    typedef int (WINAPI *FLoad)(const WCHAR *, void **);
+    typedef int (WINAPI *FDim)(void *, UINT *);
+    typedef int (WINAPI *FLock)(void *, const GpRect *, UINT, INT, GpBits *);
+    typedef int (WINAPI *FUnlock)(void *, GpBits *);
+    typedef int (WINAPI *FDispose)(void *);
+    FStart start = (FStart)(void *)GetProcAddress(gp, "GdiplusStartup");
+    FStop stop = (FStop)(void *)GetProcAddress(gp, "GdiplusShutdown");
+    FLoad load = (FLoad)(void *)GetProcAddress(gp, "GdipCreateBitmapFromFile");
+    FDim getW = (FDim)(void *)GetProcAddress(gp, "GdipGetImageWidth");
+    FDim getH = (FDim)(void *)GetProcAddress(gp, "GdipGetImageHeight");
+    FLock lock = (FLock)(void *)GetProcAddress(gp, "GdipBitmapLockBits");
+    FUnlock unlock = (FUnlock)(void *)GetProcAddress(gp, "GdipBitmapUnlockBits");
+    FDispose dispose = (FDispose)(void *)GetProcAddress(gp, "GdipDisposeImage");
+    unsigned char *out = NULL;
+    ULONG_PTR token = 0;
+    GpStartIn in = { 1, NULL, FALSE, FALSE };
+    if (start && stop && load && getW && getH && lock && unlock && dispose && start(&token, &in, NULL) == 0) {
+        void *bmp = NULL;
+        UINT iw = 0, ih = 0;
+        if (load(full, &bmp) == 0 && bmp && getW(bmp, &iw) == 0 && getH(bmp, &ih) == 0 && iw > 0 && ih > 0 && iw < 10000 && ih < 10000) {
+            GpRect r = { 0, 0, (INT)iw, (INT)ih };
+            GpBits bits;
+            if (lock(bmp, &r, 1, 0x26200A /* 32bpp ARGB */, &bits) == 0) {
+                out = (unsigned char *)malloc((size_t)iw * ih * 4);
+                if (out)
+                    for (UINT y = 0; y < ih; y++)
+                        memcpy(out + (size_t)y * iw * 4, (unsigned char *)bits.scan0 + (size_t)y * bits.stride, (size_t)iw * 4);
+                *w = (int)iw;
+                *h = (int)ih;
+                unlock(bmp, &bits);
+            }
+        }
+        if (bmp) dispose(bmp);
+        stop(token);
+    }
+    FreeLibrary(gp);
+    return out;
+}
+
+static void buildBackground(void) {
+    bg = (unsigned *)malloc(sizeof(unsigned) * VW * VH);
+    if (!bg) return;
+    int iw = 0, ih = 0;
+    unsigned char *img = loadImage(BG_IMAGE, &iw, &ih);
+    if (img) {                                    /* phu kin khung (cat 2 ben neu khac ti le), lay trung binh tung o */
+        double s = fmax((double)VW / iw, (double)VH / ih);
+        double cw = VW / s, ch = VH / s, ox = (iw - cw) / 2, oy = (ih - ch) / 2;
+        for (int y = 0; y < VH; y++)
+            for (int x = 0; x < VW; x++) {
+                int x0 = (int)(ox + x / s), x1 = (int)(ox + (x + 1) / s), y0 = (int)(oy + y / s), y1 = (int)(oy + (y + 1) / s);
+                if (x1 <= x0) x1 = x0 + 1;
+                if (y1 <= y0) y1 = y0 + 1;
+                long sr = 0, sg = 0, sb = 0, n = 0;
+                for (int j = y0; j < y1 && j < ih; j++)
+                    for (int i = x0; i < x1 && i < iw; i++) {
+                        const unsigned char *p = img + ((size_t)j * iw + i) * 4;
+                        sb += p[0]; sg += p[1]; sr += p[2]; n++;
+                    }
+                if (!n) n = 1;
+                bg[y * VW + x] = RGBX(sr / n, sg / n, sb / n);
+            }
+        free(img);
+    } else {                                      /* khong co anh: troi dem + nui don gian */
+        for (int y = 0; y < VH; y++)
+            for (int x = 0; x < VW; x++) {
+                unsigned c = mixx(RGBX(10, 10, 32), RGBX(90, 36, 70), y / (double)VH);
+                int ridge = 150 + (int)(18 * sin(x * 0.05) + 10 * sin(x * 0.13));
+                if (y > ridge) c = RGBX(24, 18, 40);
+                if ((x * 7919 + y * 104729) % 211 == 0 && y < 120) c = RGBX(220, 220, 255);
+                bg[y * VW + x] = c;
+            }
+    }
+}
+
+/* ================= chu CARO + kiem (pixel art) ================= */
+static unsigned char titleMask[VH][VW];
+static int titleW, titleH;
+static int letterL[4], letterR[4];               /* mep trai / phai tung chu (toa do trong mat na) */
+
+static void buildTitleMask(void) {
+    static const char *L4[4] = { "C", "A", "R", "O" };
+    memset(titleMask, 0, sizeof titleMask);
+    int x = 0, maxh = 0;
+    for (int i = 0; i < 4; i++) {
+        int w, h;
+        textMask(L4[i], fTitle, &w, &h);
+        int l = VW, r = -1;
+        for (int j = 0; j < h; j++)
+            for (int k = 0; k < w; k++)
+                if (mask[j][k]) { if (k < l) l = k; if (k > r) r = k; }
+        if (r < l) continue;
+        for (int j = 0; j < h && j < VH; j++)
+            for (int k = l; k <= r; k++)
+                if (mask[j][k] && x + k - l < VW) titleMask[j][x + k - l] = 1;
+        letterL[i] = x;
+        letterR[i] = x + r - l;
+        x += r - l + 1 + 4;                       /* cach chu 4 diem */
+        if (h > maxh) maxh = h;
+    }
+    titleW = x - 4;
+    titleH = maxh;
+}
+
+/* Mau 1 diem cua chu: vang kim nhieu bac theo chieu cao (kieu khoi kim loai). */
+static unsigned goldAt(int j, int top, int bot) {
+    static const unsigned G[] = { RGBX(255, 250, 210), RGBX(255, 230, 140), RGBX(250, 200, 80), RGBX(236, 168, 52),
+                                  RGBX(255, 214, 110), RGBX(214, 136, 34), RGBX(176, 100, 24), RGBX(132, 70, 18) };
+    int n = (int)(sizeof G / sizeof G[0]);
+    int k = (int)((j - top) * n / (double)(bot - top + 1));
+    return G[k < 0 ? 0 : (k >= n ? n - 1 : k)];
+}
+
+static void drawSword(int x0, int x1, int cy) {
+    unsigned ol = RGBX(20, 20, 28), hi = RGBX(250, 252, 255), mid = RGBX(196, 206, 220), lo = RGBX(110, 120, 138);
+    /* luoi kiem: vien - sang - giua - (ranh) - toi - vien */
+    for (int x = x0 + 18; x <= x1 - 6; x++) {
+        pset(x, cy - 3, ol); pset(x, cy - 2, hi); pset(x, cy - 1, mid); pset(x, cy, (x % 9 == 0) ? RGBX(90, 200, 230) : mid);
+        pset(x, cy + 1, lo); pset(x, cy + 2, ol);
+    }
+    for (int k = 0; k < 6; k++) {                 /* mui kiem */
+        int x = x1 - 5 + k;
+        int a = 2 - k / 2;
+        if (a < 0) a = 0;
+        vline(x, cy - a - 1, cy + a, ol);
+        if (a > 0) vline(x, cy - a, cy + a - 1, k < 3 ? mid : lo);
+    }
+    /* chan kiem vang */
+    for (int y = cy - 9; y <= cy + 9; y++) { pset(x0 + 15, y, ol); pset(x0 + 16, y, RGBX(255, 214, 100)); pset(x0 + 17, y, RGBX(200, 140, 40)); pset(x0 + 18, y, ol); }
+    prect(x0 + 14, cy - 11, 6, 3, RGBX(230, 170, 50)); prect(x0 + 14, cy + 9, 6, 3, RGBX(200, 130, 30));
+    hline(x0 + 13, x0 + 20, cy - 12, ol); hline(x0 + 13, x0 + 20, cy + 12, ol);
+    prect(x0 + 15, cy - 1, 4, 3, RGBX(60, 140, 240)); pset(x0 + 15, cy - 1, RGBX(200, 240, 255));   /* ngoc xanh */
+    /* chuoi quan day */
+    for (int x = x0 + 5; x <= x0 + 14; x++) {
+        pset(x, cy - 2, ol); pset(x, cy + 2, ol);
+        for (int y = cy - 1; y <= cy + 1; y++) pset(x, y, ((x + y) % 3) ? RGBX(92, 50, 24) : RGBX(220, 170, 70));
+    }
+    /* num + ngoc do */
+    prect(x0, cy - 3, 6, 7, RGBX(230, 176, 56));
+    hline(x0, x0 + 5, cy - 4, ol); hline(x0, x0 + 5, cy + 4, ol); vline(x0 - 1, cy - 3, cy + 3, ol);
+    prect(x0 + 1, cy - 1, 3, 3, RGBX(210, 30, 50)); pset(x0 + 1, cy - 1, RGBX(255, 190, 200));
+}
+
+static void drawTitle(void) {
+    int ox = TITLE_CX - titleW / 2, oy = TITLE_Y;
+    int top = VH, bot = 0;
+    for (int j = 0; j < titleH; j++)
+        for (int i = 0; i < titleW; i++)
+            if (titleMask[j][i]) { if (j < top) top = j; if (j > bot) bot = j; }
+    /* bong do + 2 lop vien: den ngoai, do sam trong */
+    for (int pass = 0; pass < 3; pass++)
+        for (int j = -4; j < titleH + 4; j++)
+            for (int i = -4; i < titleW + 4; i++) {
+                int inside = j >= 0 && i >= 0 && j < titleH && i < titleW && titleMask[j][i];
+                if (inside) continue;
+                int r = pass == 0 ? 3 : (pass == 1 ? 2 : 1), nb = 0;
+                for (int dj = -r; dj <= r && !nb; dj++)
+                    for (int di = -r; di <= r && !nb; di++) {
+                        int jj = j + dj - (pass == 0 ? 2 : 0), ii = i + di - (pass == 0 ? 2 : 0);
+                        if (abs(dj) + abs(di) > r + 1) continue;
+                        if (jj >= 0 && ii >= 0 && jj < titleH && ii < titleW && titleMask[jj][ii]) nb = 1;
+                    }
+                if (!nb) continue;
+                if (pass == 0) pset(ox + i, oy + j, mixx(pget(ox + i, oy + j), RGBX(0, 0, 0), 0.6));
+                else pset(ox + i, oy + j, pass == 1 ? RGBX(24, 6, 8) : RGBX(150, 28, 24));
+            }
+    for (int j = 0; j < titleH; j++)
+        for (int i = 0; i < titleW; i++)
+            if (titleMask[j][i]) {
+                unsigned c = goldAt(j, top, bot);
+                if (j == 0 || !titleMask[j - 1][i]) c = RGBX(255, 255, 236);                    /* mep tren sang */
+                else if (i == 0 || !titleMask[j][i - 1]) c = mixx(c, RGBX(255, 255, 255), 0.4);  /* canh trai */
+                else if (j + 1 >= titleH || !titleMask[j + 1][i]) c = RGBX(110, 56, 14);         /* mep duoi toi */
+                pset(ox + i, oy + j, c);
+            }
+    /* kiem dam ngang: luon ra sau chu A va O (ve lai 2 chu do len tren luoi) */
+    int cy = oy + (top + bot) / 2 + 1;
+    drawSword(ox - 26, ox + titleW + 16, cy);
+    for (int L = 1; L <= 3; L += 2)
+        for (int j = cy - 4; j <= cy + 3; j++)
+            for (int i = letterL[L]; i <= letterR[L]; i++)
+                if (j - oy >= 0 && j - oy < titleH && titleMask[j - oy][i]) {
+                    unsigned c = goldAt(j - oy, top, bot);
+                    if (i == letterL[L] || !titleMask[j - oy][i - 1]) c = mixx(c, RGBX(255, 255, 255), 0.4);
+                    pset(ox + i, j, c);
+                }
+}
+
+/* ================= bang menu + chu ================= */
+static void addHit(int x, int y, int w, int h, int id) {
+    if (hitCount < 16) {
+        RECT r = { x, y, x + w, y + h };
+        hits[hitCount].r = r;
+        hits[hitCount].id = id;
+        hitCount++;
+    }
+}
+
+static void pixelFrame(int x, int y, int w, int h, unsigned edge, unsigned inner) {
+    pdim(x + 1, y + 1, w - 2, h - 2, 0.78, RGBX(10, 8, 18));
+    hline(x + 2, x + w - 3, y, edge); hline(x + 2, x + w - 3, y + h - 1, edge);     /* goc vat 1 diem */
+    vline(x, y + 2, y + h - 3, edge); vline(x + w - 1, y + 2, y + h - 3, edge);
+    pset(x + 1, y + 1, edge); pset(x + w - 2, y + 1, edge); pset(x + 1, y + h - 2, edge); pset(x + w - 2, y + h - 2, edge);
+    hline(x + 3, x + w - 4, y + 2, inner); hline(x + 3, x + w - 4, y + h - 3, inner);
+    vline(x + 2, y + 3, y + h - 4, inner); vline(x + w - 3, y + 3, y + h - 4, inner);
+}
+
+static void drawMenu(void) {
+    unsigned gold = RGBX(240, 190, 80), goldD = RGBX(120, 80, 30);
+    int h = (ITEM_Y0 - PANEL_Y) + menuN * ITEM_STEP + 6;
+    pixelFrame(PANEL_X, PANEL_Y, PANEL_W, h, gold, goldD);
+    /* nhan tieu de tren vien */
+    const char *title = tr(S_LOBBY_TITLE);
+    int tw = textWidth(title, fText) + 10;
+    int tx = PANEL_X + (PANEL_W - tw) / 2;
+    prect(tx, PANEL_Y - 5, tw, 12, RGBX(40, 22, 20));
+    hline(tx, tx + tw - 1, PANEL_Y - 6, gold); hline(tx, tx + tw - 1, PANEL_Y + 7, gold);
+    vline(tx - 1, PANEL_Y - 5, PANEL_Y + 6, gold); vline(tx + tw, PANEL_Y - 5, PANEL_Y + 6, gold);
+    ptextC(PANEL_X + PANEL_W / 2, PANEL_Y - 6, title, fText, RGBX(255, 226, 150), 0, 0);
+    for (int i = 0; i < menuN; i++) {
+        int x = PANEL_X + 8, y = ITEM_Y0 + i * ITEM_STEP, w = PANEL_W - 16;
+        int on = i == sel;
+        if (on) {
+            for (int j = 0; j < ITEM_H; j++) hline(x, x + w - 1, y + j, mixx(RGBX(255, 224, 120), RGBX(200, 120, 30), j / (double)ITEM_H));
+            hline(x, x + w - 1, y, RGBX(255, 246, 200));
+            hline(x, x + w - 1, y + ITEM_H - 1, RGBX(120, 64, 16));
+            if ((tick / 8) % 2 == 0)              /* mui ten nhap nhay */
+                for (int k = 0; k < 4; k++) vline(x - 6 + k, y + 3 + k, y + ITEM_H - 4 - k, gold);
+        } else if (i == hoverBtn) {
+            pdim(x, y, w, ITEM_H, 0.6, RGBX(70, 44, 40));
+        }
+        unsigned tc = on ? RGBX(40, 14, 6) : (i == menuN - 1 ? RGBX(236, 150, 140) : RGBX(244, 232, 208));
+        ptext(x + 6, y, menuItems[i], fText, tc, RGBX(8, 6, 12), !on);
+        addHit(x, y, w, ITEM_H, i);
+    }
+}
+
+#define N_EMBER 40
 static struct { double x, y, vy, ph; int alive; } ember[N_EMBER];
 
 static void tickEmbers(void) {
@@ -716,177 +419,92 @@ static void tickEmbers(void) {
     for (int i = 0; i < N_EMBER; i++) {
         if (!ember[i].alive) {
             er = er * 1103515245u + 12345u;
-            ember[i].x = (er >> 8) % LW;
-            ember[i].y = LH + (er >> 20) % 200;
-            ember[i].vy = 0.6 + ((er >> 4) % 100) / 70.0;
+            ember[i].x = 160 + (er >> 8) % 240;
+            ember[i].y = VH + (er >> 20) % 60;
+            ember[i].vy = 0.25 + ((er >> 4) % 100) / 180.0;
             ember[i].ph = (er % 628) / 100.0;
             ember[i].alive = 1;
         }
         ember[i].y -= ember[i].vy;
-        ember[i].ph += 0.06;
-        if (ember[i].y < 200) ember[i].alive = 0;
+        ember[i].ph += 0.05;
+        if (ember[i].y < 70) ember[i].alive = 0;
     }
 }
 
 static void drawEmbers(void) {
     for (int i = 0; i < N_EMBER; i++) {
-        double x = ember[i].x + sin(ember[i].ph) * 6, y = ember[i].y;
-        int inCard = y > CARD_Y && y < CARD_Y + CARD_H && x > MENU_X && x < MENU_X + CARD_W;
-        if (inCard || y > 660) continue;
-        double fade = (y - 200) / (LH - 200.0);
-        COLORREF c = mix(RGB(255, 220, 120), RGB(255, 90, 30), 1 - fade);
-        disc(x, y, 1.6 + fade * 1.6, mix(skyAt(y), c, 0.55 + 0.45 * fade));
+        int x = (int)(ember[i].x + sin(ember[i].ph) * 3), y = (int)ember[i].y;
+        double f = (y - 70) / (double)(VH - 70);
+        pset(x, y, f > 0.5 ? RGBX(255, 220, 110) : RGBX(255, 120, 40));
     }
 }
 
-static void addHit(double x, double y, double w, double h, int id) {
-    if (hitCount < 16) {
-        RECT r = { (LONG)x, (LONG)y, (LONG)(x + w), (LONG)(y + h) };
-        hits[hitCount].r = r;
-        hits[hitCount].id = id;
-        hitCount++;
-    }
-}
-
-static void cardFrame(double x, const char *title, COLORREF accent) {
-    rboxLine(x, CARD_Y, CARD_W, CARD_H, 36, mix(accent, RGB(0, 0, 0), 0.35), 3);
-    rboxLine(x + 6, CARD_Y + 6, CARD_W - 12, CARD_H - 12, 28, mix(accent, RGB(0, 0, 0), 0.65), 1);
-    int tw = textW(title, fPanel) + 40;
-    double tx = x + (CARD_W - tw) / 2.0;
-    rbox(tx, CARD_Y - 18, tw, 36, 36, RGB(26, 16, 30), accent, 2);
-    textC(x + CARD_W / 2.0, CARD_Y - 15, title, fPanel, mix(accent, RGB(255, 255, 255), 0.35));
-    for (int s = -1; s <= 1; s += 2) {            /* hoa van kim cuong 2 ben tieu de */
-        double cx = s < 0 ? tx - 14 : tx + tw + 14;
-        POINT d[4] = { { (LONG)cx, CARD_Y - 6 }, { (LONG)(cx + 6), CARD_Y }, { (LONG)cx, CARD_Y + 6 }, { (LONG)(cx - 6), CARD_Y } };
-        polyF(d, 4, accent, accent, 0);
-    }
-}
-
-static void drawMenu(void) {
-    /* kiem (van moi), vuong mien (cot truyen), tai, danh sach, banh rang, thoat */
-    static const WCHAR *icons[] = { L"\x2694", L"\x265B", L"\x2B73", L"\x2630", L"\x2699", L"\x2715" };
-    COLORREF gold = RGB(232, 182, 72);
-    cardFrame(MENU_X, tr(S_LOBBY_TITLE), gold);
-    for (int i = 0; i < menuN; i++) {
-        double x = MENU_X + 30, y = CARD_Y + 30 + i * BTN_STEP, w = CARD_W - 60, h = BTN_H;
-        int on = i == sel;
-        if (on) {
-            BeginPath(dc); RoundRect(dc, (int)x, (int)y, (int)(x + w), (int)(y + h), 14, 14); EndPath(dc);
-            gradClip(x, y, x + w, y + h, RGB(255, 222, 130), RGB(196, 122, 30));
-            rboxLine(x, y, w, h, 14, RGB(255, 240, 190), 2);
-            POINT ar[3] = { { (LONG)(x - 14), (LONG)(y + 12) }, { (LONG)(x - 2), (LONG)(y + h / 2) }, { (LONG)(x - 14), (LONG)(y + h - 12) } };
-            polyF(ar, 3, gold, gold, 0);
-        } else if (i == hoverBtn) {
-            rbox(x, y, w, h, 14, RGB(48, 32, 44), RGB(120, 84, 50), 1);
-        } else {
-            rboxLine(x, y, w, h, 14, RGB(70, 52, 50), 1);
-        }
-        COLORREF tc = on ? RGB(40, 14, 8) : (i == menuN - 1 ? RGB(230, 150, 140) : RGB(240, 228, 206));
-        const WCHAR *ic = i < 6 ? icons[i] : L"\x2726";
-        SelectObject(dc, fSym);
-        SetTextColor(dc, on ? RGB(90, 30, 10) : gold);
-        SetBkMode(dc, TRANSPARENT);
-        SetTextAlign(dc, TA_LEFT | TA_TOP);
-        TextOutW(dc, (int)(x + 18), (int)(y + 4), ic, (int)wcslen(ic));
-        text(x + 58, y + 5, menuItems[i], on ? fItemB : fItem, tc);
-        addHit(x, y, w, h, i);
-    }
-}
-
-static void drawStatus(void) {
-    char s1[80], s2[80], v[16];
-    snprintf(s1, sizeof s1, tr(S_LOBBY_SOUND), tr(settings.soundOn ? S_ON : S_OFF));
-    if (settings.soundOn) { snprintf(v, sizeof v, " %d%%", settings.volume); strncat(s1, v, sizeof s1 - strlen(s1) - 1); }
-    snprintf(s2, sizeof s2, tr(S_LOBBY_LANG), tr(S_LANG_NAME));
-    int w1 = textW(s1, fSmall) + 24, w2 = textW(s2, fSmall), wsep = 40;
-    double x = LW / 2.0 - (w1 + wsep + w2) / 2.0;
-    SelectObject(dc, fSym);
-    SetTextColor(dc, settings.soundOn ? RGB(120, 230, 140) : RGB(130, 120, 140));
-    SetTextAlign(dc, TA_LEFT | TA_TOP);
-    TextOutW(dc, (int)x, 666, L"\x266A", 1);
-    text(x + 24, 666, s1, fSmall, settings.soundOn ? RGB(160, 236, 170) : RGB(150, 140, 160));
-    text(x + w1 + 14, 664, "\xE2\x9C\xA6", fSmall, RGB(200, 160, 80));
-    text(x + w1 + wsep, 666, s2, fSmall, RGB(140, 210, 230));
-    textC(LW / 2.0, 688, tr(S_LOBBY_HINT), fSmall, RGB(150, 140, 160));
-}
-
-static void paintFrame(HDC target, int cw, int ch) {
-    int pw = (int)(LW * scale + 0.5), ph = (int)(LH * scale + 0.5);
-    if (!sceneBmp || sceneW != pw || sceneH != ph) buildScene(pw, ph);
-    HDC mem = CreateCompatibleDC(target);
-    HBITMAP bmp = CreateCompatibleBitmap(target, cw, ch);
-    HGDIOBJ ob = SelectObject(mem, bmp);
-    RECT all = { 0, 0, cw, ch };
-    SetDCBrushColor(mem, RGB(6, 5, 12));                       /* le 2 ben khi cua so khac 16:9 */
-    FillRect(mem, &all, (HBRUSH)GetStockObject(DC_BRUSH));
-    if (sceneBmp) {
-        HDC src = CreateCompatibleDC(mem);
-        HGDIOBJ os = SelectObject(src, sceneBmp);
-        BitBlt(mem, offX, offY, pw, ph, src, 0, 0, SRCCOPY);
-        SelectObject(src, os);
-        DeleteDC(src);
-    }
-    SetGraphicsMode(mem, GM_ADVANCED);
-    XFORM xf = { (FLOAT)scale, 0, 0, (FLOAT)scale, (FLOAT)offX, (FLOAT)offY };
-    SetWorldTransform(mem, &xf);
-    IntersectClipRect(mem, 0, 0, LW, LH);
-    dc = mem;
+static void drawFrame(void) {
+    if (bg) memcpy(fbPix, bg, sizeof(unsigned) * VW * VH);
     hitCount = 0;
     drawEmbers();
-    textC(LW / 2.0, 318, tr(S_LOBBY_SUBTITLE), fSub, RGB(255, 226, 170));
+    drawTitle();
+    {                                             /* cau gioi thieu duoi chu, khong cham mep phai */
+        const char *sub = tr(S_LOBBY_SUBTITLE);
+        int sw = textWidth(sub, fSmall), cx = TITLE_CX;
+        if (cx + sw / 2 > VW - 6) cx = VW - 6 - sw / 2;
+        ptextC(cx, TITLE_Y + titleH + 4, sub, fSmall, RGBX(255, 226, 170), RGBX(14, 8, 10), 1);
+    }
     drawMenu();
-    drawStatus();
-    ModifyWorldTransform(mem, NULL, MWT_IDENTITY);
-    SelectClipRgn(mem, NULL);
-    BitBlt(target, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
+    /* dong trang thai + huong dan, goc duoi ben phai */
+    char s1[80], s2[80], line[200];
+    snprintf(s1, sizeof s1, tr(S_LOBBY_SOUND), tr(settings.soundOn ? S_ON : S_OFF));
+    snprintf(s2, sizeof s2, tr(S_LOBBY_LANG), tr(S_LANG_NAME));
+    snprintf(line, sizeof line, "%s   %s", s1, s2);
+    int w1 = textWidth(line, fSmall), w2 = textWidth(tr(S_LOBBY_HINT), fSmall);
+    int bw = (w1 > w2 ? w1 : w2) + 10;
+    pdim(VW - bw - 4, VH - 25, bw, 22, 0.7, RGBX(8, 6, 14));
+    ptext(VW - bw + 1, VH - 25, line, fSmall, RGBX(170, 220, 200), RGBX(8, 6, 12), 1);
+    ptext(VW - bw + 1, VH - 14, tr(S_LOBBY_HINT), fSmall, RGBX(214, 204, 220), RGBX(8, 6, 12), 1);
+}
+
+/* ================= cua so ================= */
+static void updateLayout(void) {
+    RECT r;
+    GetClientRect(hwnd, &r);
+    int sx = r.right / VW, sy = r.bottom / VH;
+    pxs = sx < sy ? sx : sy;
+    if (pxs < 1) pxs = 1;
+    offX = (r.right - VW * pxs) / 2;
+    offY = (r.bottom - VH * pxs) / 2;
+}
+
+static void paint(HDC target) {
+    RECT r;
+    GetClientRect(hwnd, &r);
+    drawFrame();
+    HDC mem = CreateCompatibleDC(target);
+    HBITMAP bmp = CreateCompatibleBitmap(target, r.right, r.bottom);
+    HGDIOBJ ob = SelectObject(mem, bmp);
+    SetDCBrushColor(mem, RGB(6, 5, 12));
+    FillRect(mem, &r, (HBRUSH)GetStockObject(DC_BRUSH));
+    SetStretchBltMode(mem, COLORONCOLOR);          /* giu nguyen diem anh vuong (khong lam min) */
+    StretchBlt(mem, offX, offY, VW * pxs, VH * pxs, fb, 0, 0, VW, VH, SRCCOPY);
+    BitBlt(target, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, ob);
     DeleteObject(bmp);
     DeleteDC(mem);
 }
 
-/* ================= cua so ================= */
-static HFONT mkFont(const char *face, int size, int weight, int italic) {
-    return CreateFontW(-size, 0, 0, 0, weight, italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                       CLEARTYPE_QUALITY, DEFAULT_PITCH, W(face));
-}
-
-static void makeFonts(void) {
-    fLogo = mkFont("Palatino Linotype", 160, FW_BLACK, 0);
-    fPanel = mkFont("Palatino Linotype", 22, FW_BOLD, 0);
-    fSub = mkFont("Palatino Linotype", 24, FW_BOLD, 1);
-    fItem = mkFont("Segoe UI", 21, FW_SEMIBOLD, 0);
-    fItemB = mkFont("Segoe UI", 21, FW_BOLD, 0);
-    fSym = mkFont("Segoe UI Symbol", 22, FW_NORMAL, 0);
-    fBody = mkFont("Segoe UI", 18, FW_NORMAL, 0);
-    fBold = mkFont("Segoe UI", 19, FW_BOLD, 0);
-    fSmall = mkFont("Segoe UI", 16, FW_NORMAL, 0);
-}
-
-static void updateLayout(void) {
-    RECT r;
-    GetClientRect(hwnd, &r);
-    double sx = r.right / (double)LW, sy = r.bottom / (double)LH;
-    scale = sx < sy ? sx : sy;
-    if (scale < 0.2) scale = 0.2;
-    offX = (int)((r.right - LW * scale) / 2);
-    offY = (int)((r.bottom - LH * scale) / 2);
-}
-
 static int hitAt(int px, int py) {
-    double x = (px - offX) / scale, y = (py - offY) / scale;
+    if (px < offX || py < offY) return -1;
+    int x = (px - offX) / pxs, y = (py - offY) / pxs;
     for (int i = 0; i < hitCount; i++)
         if (x >= hits[i].r.left && x < hits[i].r.right && y >= hits[i].r.top && y < hits[i].r.bottom) return hits[i].id;
     return -1;
 }
 
-static void choose(int i) {
-    chosen = i;
-    running = 0;
-}
+static void choose(int i) { chosen = i; running = 0; }
 
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_TIMER:
+            tick++;
             tickEmbers();
             InvalidateRect(h, NULL, FALSE);
             return 0;
@@ -896,23 +514,28 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_GETMINMAXINFO: {
             MINMAXINFO *mm = (MINMAXINFO *)lp;
-            mm->ptMinTrackSize.x = 660;
-            mm->ptMinTrackSize.y = 420;
+            mm->ptMinTrackSize.x = VW + 40;
+            mm->ptMinTrackSize.y = VH + 60;
             return 0;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_PAINT: {
             PAINTSTRUCT ps;
-            RECT r;
             HDC hdc = BeginPaint(h, &ps);
-            GetClientRect(h, &r);
-            if (r.right > 0 && r.bottom > 0) paintFrame(hdc, r.right, r.bottom);
+            paint(hdc);
             EndPaint(h, &ps);
             return 0;
         }
         case WM_MOUSEMOVE: {
-            int hb = hitAt((short)LOWORD(lp), (short)HIWORD(lp));
+            int mx = (short)LOWORD(lp), my = (short)HIWORD(lp);
+            /* Windows gui WM_MOUSEMOVE ca khi cua so vua hien duoi con tro dung yen: chi doi muc khi chuot
+             * that su di chuyen, de khong tu nhay muc dang chon */
+            int first = lastMX < 0, same = mx == lastMX && my == lastMY;
+            lastMX = mx;
+            lastMY = my;
+            if (first || same) return 0;
+            int hb = hitAt(mx, my);
             if (hb != hoverBtn) {
                 hoverBtn = hb;
                 if (hb >= 0 && hb != sel) { sel = hb; soundPlay(SND_MENU); }
@@ -938,6 +561,30 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, msg, wp, lp);
 }
 
+static HFONT pixelFont(const char *face, int size, int weight) {
+    return CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                       NONANTIALIASED_QUALITY, DEFAULT_PITCH, Wc(face));   /* khong khu rang cua -> chu pixel */
+}
+
+/* Tao khung pixel + font + nen + chu CARO (1 lan). */
+static void setupCanvas(void) {
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = VW;
+    bi.bmiHeader.biHeight = -VH;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    fb = CreateCompatibleDC(NULL);
+    fbBmp = CreateDIBSection(fb, &bi, DIB_RGB_COLORS, (void **)&fbPix, NULL, 0);
+    SelectObject(fb, fbBmp);
+    fTitle = pixelFont("Palatino Linotype", 42, FW_BLACK);
+    fText = pixelFont("Segoe UI", 12, FW_BOLD);
+    fSmall = pixelFont("Segoe UI", 11, FW_NORMAL);
+    buildBackground();
+    buildTitleMask();
+}
+
 static void createWindow(void) {
     HINSTANCE inst = GetModuleHandleW(NULL);
     WNDCLASSW wc;
@@ -953,19 +600,15 @@ static void createWindow(void) {
     if (fn) fn();
     RECT wa;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    HDC s = GetDC(NULL);
-    double dpi = GetDeviceCaps(s, LOGPIXELSX) / 96.0;
-    ReleaseDC(NULL, s);
-    double fit = dpi, fw = (wa.right - wa.left - 60) / (double)LW, fh = (wa.bottom - wa.top - 80) / (double)LH;
-    if (fit > fw) fit = fw;
-    if (fit > fh) fit = fh;
+    int k = 1;                                     /* boi so lon nhat vua man hinh (toi da 4) */
+    while (k < 4 && VW * (k + 1) <= wa.right - wa.left - 60 && VH * (k + 1) <= wa.bottom - wa.top - 80) k++;
     DWORD style = WS_OVERLAPPEDWINDOW;
-    RECT r = { 0, 0, (LONG)(LW * fit), (LONG)(LH * fit) };
+    RECT r = { 0, 0, VW * k, VH * k };
     AdjustWindowRect(&r, style, FALSE);
     int ww = r.right - r.left, wh = r.bottom - r.top;
     hwnd = CreateWindowW(L"CaroLobbyWindow", L"", style, wa.left + (wa.right - wa.left - ww) / 2,
                          wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, NULL, NULL, inst, NULL);
-    makeFonts();
+    setupCanvas();
 }
 
 int guiLobbyRun(const char *const items[], int n) {
@@ -973,16 +616,17 @@ int guiLobbyRun(const char *const items[], int n) {
     menuN = n;
     sel = 0;                                        /* moi lan vao sanh cho: chon san muc dau */
     hoverBtn = -1;
+    lastMX = lastMY = -1;
     if (!hwnd) createWindow();
     if (!hwnd) return n - 1;
-    SetWindowTextW(hwnd, W(tr(S_LOBBY_WINDOW_TITLE)));
+    SetWindowTextW(hwnd, Wc(tr(S_LOBBY_WINDOW_TITLE)));
     HWND con = GetConsoleWindow();
     if (con) ShowWindow(con, SW_HIDE);
     ShowWindow(hwnd, IsZoomed(hwnd) ? SW_SHOWMAXIMIZED : SW_SHOW);
     SetForegroundWindow(hwnd);
     updateLayout();
     InvalidateRect(hwnd, NULL, FALSE);
-    SetTimer(hwnd, TIMER_ID, 33, NULL);
+    SetTimer(hwnd, TIMER_ID, 40, NULL);
     running = 1;
     chosen = n - 1;
     MSG m;
@@ -1000,8 +644,12 @@ int guiLobbyRun(const char *const items[], int n) {
 void guiLobbyShutdown(void) {
     if (hwnd) DestroyWindow(hwnd);
     hwnd = NULL;
-    if (sceneBmp) DeleteObject(sceneBmp);
-    sceneBmp = NULL;
-    HFONT all[] = { fLogo, fPanel, fItem, fItemB, fSym, fBody, fSmall, fBold, fSub };
+    if (fb) DeleteDC(fb);
+    if (fbBmp) DeleteObject(fbBmp);
+    fb = NULL;
+    fbBmp = NULL;
+    free(bg);
+    bg = NULL;
+    HFONT all[] = { fTitle, fText, fSmall };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (all[i]) DeleteObject(all[i]);
 }

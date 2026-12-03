@@ -116,7 +116,7 @@ static const char *const VI[S_COUNT] = {
 
     [S_LOBBY_TITLE] = "SẢNH CHỜ",
     [S_LOBBY_SUBTITLE] = "Rút kiếm, hạ rồng: nối 5 quân để chiến thắng",
-    [S_LOBBY_HINT] = "Chuột hoặc ↑ ↓: chọn    Enter / nhấp chuột: vào    Esc: thoát",
+    [S_LOBBY_HINT] = "Chuột hoặc ↑↓ + Enter: chọn   Esc: thoát",
     [S_LOBBY_WINDOW_TITLE] = "Caro - Sảnh chờ",
     [S_LOBBY_SOUND] = "Âm thanh: %s",
     [S_LOBBY_LANG] = "Ngôn ngữ: %s",
@@ -285,8 +285,8 @@ static const char *const EN[S_COUNT] = {
     [S_DEFAULT_PLAYER2] = "Player 2",
 
     [S_LOBBY_TITLE] = "LOBBY",
-    [S_LOBBY_SUBTITLE] = "Draw your sword, slay the dragon: connect five to win",
-    [S_LOBBY_HINT] = "Mouse or ↑ ↓: select    Enter / click: open    Esc: quit",
+    [S_LOBBY_SUBTITLE] = "Slay the dragon: connect five to win",
+    [S_LOBBY_HINT] = "Mouse or ↑↓ + Enter: select   Esc: quit",
     [S_LOBBY_WINDOW_TITLE] = "Caro - Lobby",
     [S_LOBBY_SOUND] = "Sound: %s",
     [S_LOBBY_LANG] = "Language: %s",
