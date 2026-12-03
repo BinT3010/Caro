@@ -59,6 +59,9 @@ typedef struct {
 } StoryBoard;
 const StoryBoard *storyBoard(int part);   /* part ngoai 0..3 -> ban cua phan 1 */
 
+#define STORY_PROLOGUE 5           /* so tranh phan mo dau */
+/* Loi dan truyen tranh k (0..4) cua phan mo dau; tranh 3 co %s = ten nhan vat chinh. */
+const char *storyPrologue(int k);
 const Chapter *storyGet(int idx);   /* idx 0..19; ngoai pham vi -> NULL */
 const char *storyText(StoryText t); /* cau theo ngon ngu dang chon ("" neu NULL) */
 const char *storyPartName(int part);

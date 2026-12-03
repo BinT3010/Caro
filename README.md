@@ -111,7 +111,13 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - Luat "dung 5 quan" cua Phan 4 ("Loi nguyen dung nam" cua ngon nui) duoc Kenji giai thich trong loi thoai dau chuong 16, co nhan
   "Luat: dung 5 quan moi thang" o man chon chuong / man VS / man thi dau; tao hang 6 quan thi game bao "khong tinh thang".
 - Thang thi mo khoa chuong sau; thua hoac hoa thi "Dau lai". Tran cot truyen duoc ghi vao Lich su dau.
-- Vao **Cot truyen**, man dau tien la **dat ten tan binh** ngay trong cua so (go duoc tieng Viet co dau; Enter = len duong; de trong / Esc: giu ten cu; lan dau mac dinh la ten nguoi choi 1 trong Cai dat).
+- Vao **Cot truyen**, man dau tien la **dat ten tan binh** ngay trong cua so (go duoc tieng Viet co dau, khong goi y ten;
+  Enter khi chua go thi nhac "Tan binh can co mot cai ten!"; Esc: giu ten cu).
+- Dat ten xong la **phan mo dau**: 5 tranh minh hoa + loi dan truyen hien dan tung chu (Vuong quoc Caro va An Ngu Tinh;
+  dem trang mau rong cap cong chua; cong chua trong long pha le den; ban la ai - chan dung hiep si + ten ban dat;
+  ban do giay da lo trinh 4 vung = nhiem vu). Enter / nhap chuot / nut "Tiep": tranh sau; Esc / "Bo qua": vao man chon chuong.
+  Loi dan truyen nam trong `story.c` (storyPrologue). Nhan vat chinh la hiep si tre: giap thep, ao khoac xanh huy hieu
+  Ngu Tinh, ho vai vien vang, ao choang do, kiem sau lung, vong bac gan ngoc xanh tren tran.
 - Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N; `name=...`: ten nhan vat chinh).
 - Noi dung (nhan vat, chuong, loi thoai VI/EN, kieu ban cua tung phan) nam trong `story.c`. Chan dung 18 nhan vat duoc
   **ve bang code** trong `avatar.c` (duong cong, elip...; bang `LOOKS`: mau da, toc, mat, kieu toc, mat, mieng, ao,

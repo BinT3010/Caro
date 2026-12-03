@@ -749,6 +749,16 @@ static void testStory(void) {
         if (!ok) { dataOk = 0; printf("    chuong %d sai du lieu\n", i + 1); }
     }
     CHECK(dataOk);
+    int proOk = 1;                                                    /* phan mo dau: du 2 ngon ngu, vua 4 dong */
+    for (int l = 0; l < LANG_COUNT; l++) {
+        langSet(l);
+        for (int k = 0; k < STORY_PROLOGUE; k++) {
+            const char *t = storyPrologue(k);
+            if (!t[0] || storyWrap(t, STORY_TEXT_W, 8, s, n) > 4) { proOk = 0; printf("    mo dau %d sai\n", k); }
+        }
+    }
+    langSet(LANG_VI);
+    CHECK(proOk && storyPrologue(-1)[0] == 0 && storyPrologue(STORY_PROLOGUE)[0] == 0);
     int mono = 1;                                                     /* do kho khong giam dan */
     for (int i = 1; i < STORY_CHAPTERS; i++) if (storyGet(i)->aiLevel < storyGet(i - 1)->aiLevel) mono = 0;
     CHECK(mono);

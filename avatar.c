@@ -112,7 +112,7 @@ enum { EY_NORMAL, EY_HAPPY, EY_CLOSED, EY_SHARP, EY_ANGRY, EY_ONE };
 enum { MO_SMILE, MO_GRIN, MO_FLAT, MO_SMIRK, MO_SHOUT, MO_SMALL };
 enum { OF_SCHOOL, OF_SHIRT, OF_JACKET, OF_BABA, OF_AODAI, OF_JERSEY, OF_COAT, OF_TRACK, OF_SAILOR,
        OF_SUIT, OF_GI, OF_SWEATER, OF_GOWN,
-       OF_ARMOR, OF_ROBE, OF_LEATHER, OF_TUNIC, OF_APRON };       /* giap, ao choang phap su, ao da, ao vai, tap de tho ren */
+       OF_ARMOR, OF_ROBE, OF_LEATHER, OF_TUNIC, OF_APRON, OF_KNIGHT };   /* OF_KNIGHT: giap + ao khoac huy hieu (nhan vat chinh) */       /* giap, ao choang phap su, ao da, ao vai, tap de tho ren */
 #define A_GLASSES   0x0001
 #define A_CAPBACK   0x0002
 #define A_HEADBAND  0x0004
@@ -141,6 +141,7 @@ enum { OF_SCHOOL, OF_SHIRT, OF_JACKET, OF_BABA, OF_AODAI, OF_JERSEY, OF_COAT, OF
 #define A_CAPE      0x2000000   /* ao choang co cao sau vai + khuy vang */
 #define A_QUIVER    0x4000000   /* ong ten sau vai */
 #define A_SWORDBACK 0x8000000   /* chuoi kiem nho sau vai */
+#define A_CIRCLET   0x10000000  /* vong bac tren tran gan ngoc xanh (hiep si tre) */
 
 typedef struct {
     COLORREF skin, hair, iris, cloth, cloth2, accent, card;
@@ -158,8 +159,8 @@ typedef struct {
 #define DSTEEL RGB(58, 60, 74)
 static const Look LOOKS[CH_COUNT] = {
     /* skin, hair, iris, cloth, cloth2, accent, card, toc, mat, mieng, trang phuc, phu kien, so */
-    [CH_YOU]      = { SKIN, BLACKH, RGB(60, 110, 190), RGB(52, 92, 170), RGB(120, 80, 44), RGB(250, 204, 21), RGB(56, 189, 248),
-                      HS_SPIKY, EY_NORMAL, MO_SMILE, OF_LEATHER, A_SWORDBACK, 0 },
+    [CH_YOU]      = { SKIN, BLACKH, RGB(60, 110, 190), STEEL, RGB(30, 64, 175), RGB(185, 28, 28), RGB(56, 189, 248),
+                      HS_SPIKY, EY_NORMAL, MO_SMIRK, OF_KNIGHT, A_SWORDBACK | A_CAPE | A_CIRCLET, 0 },
     [CH_TI]       = { SKIN2, RGB(196, 140, 52), BROWN_I, RGB(96, 150, 70), RGB(150, 110, 60), RGB(220, 160, 60), RGB(250, 204, 21),
                       HS_MESSY, EY_HAPPY, MO_GRIN, OF_TUNIC, A_BLUSH, 0 },
     [CH_BA]       = { SKIN2, RGB(70, 52, 40), BROWN_I, RGB(110, 84, 60), RGB(70, 52, 38), RGB(150, 150, 160), RGB(161, 98, 7),
@@ -441,6 +442,30 @@ static void neckAndBody(void) {
             circ(100, 222, 12, L_->accent);                          /* huy hieu */
             ell(88, 210, 112, 234, L_->accent, darker(L_->accent, 0.4), 2);
             circ(100, 222, 5, darker(L_->accent, 0.35));
+            break;
+        }
+        case OF_KNIGHT: {                                         /* hiep si: giap thep + ao khoac xanh huy hieu Ngu Tinh */
+            COLORREF gold = RGB(250, 204, 21), tab = c2;
+            blob(body, 10, c, o, LW);
+            POINT gor[4] = { { 76, 174 }, { 124, 174 }, { 128, 196 }, { 72, 196 } };      /* co giap */
+            poly(gor, 4, lighter(c, 0.1), o, LW);
+            seg(80, 184, 120, 184, darker(c, 0.25), 2);
+            POINT tabard[] = { { 66, 196 }, { 134, 196 }, { 142, 244 }, { 58, 244 } };      /* ao khoac huy hieu */
+            poly(tabard, 4, tab, EDGE(tab), LW);
+            seg(68, 200, 132, 200, gold, 4);                            /* vien vang */
+            seg(66, 200, 60, 244, gold, 3);
+            seg(134, 200, 140, 244, gold, 3);
+            POINT star[] = { { 100, 206 }, { 105, 218 }, { 118, 218 }, { 108, 226 }, { 112, 238 }, { 100, 231 },
+                             { 88, 238 }, { 92, 226 }, { 82, 218 }, { 95, 218 } };       /* sao An Ngu Tinh */
+            poly(star, 10, gold, darker(gold, 0.4), 2);
+            for (int side = 0; side < 2; side++) {                       /* ho vai thep vien vang, 2 lop */
+                int x0 = side ? 132 : 0, x1 = side ? 200 : 68;
+                ell(x0, 178, x1, 224, lighter(c, 0.08), o, LW);
+                ell(x0 + 6, 194, x1 - 6, 232, c, o, LW);
+                seg(x0 + 8, 196, x1 - 8, 196, gold, 3);
+                circ(side ? 166 : 34, 188, 4, lighter(c, 0.5));
+            }
+            seg(74, 210, 82, 238, lighter(c, 0.4), 2);                  /* anh kim loai tren nguc */
             break;
         }
         case OF_ROBE: {                                           /* ao choang: vat cheo, vien mau, lop trong */
@@ -905,6 +930,13 @@ static void headwear(void) {
         POINT star[] = { { 100, 26 }, { 104, 36 }, { 114, 36 }, { 106, 42 }, { 110, 52 }, { 100, 46 }, { 90, 52 },
                          { 94, 42 }, { 86, 36 }, { 96, 36 } };
         poly(star, 10, L_->accent, darker(L_->accent, 0.3), 1);
+    }
+    if (a & A_CIRCLET) {                                         /* vong bac + ngoc xanh tren tran */
+        POINT band[] = { { 48, 66 }, { 100, 56 }, { 152, 66 }, { 152, 74 }, { 100, 64 }, { 48, 74 } };
+        poly(band, 6, RGB(214, 222, 234), RGB(120, 130, 150), 2);
+        POINT gem[4] = { { 100, 52 }, { 108, 62 }, { 100, 74 }, { 92, 62 } };
+        poly(gem, 4, RGB(56, 140, 248), RGB(30, 64, 175), 2);
+        circ(98, 58, 2, RGB(220, 240, 255));
     }
     if (a & A_SCAR) {                                            /* seo cheo qua mat trai */
         seg(64, 84, 84, 128, RGB(170, 70, 70), 3);

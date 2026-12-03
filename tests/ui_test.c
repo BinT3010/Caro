@@ -465,8 +465,12 @@ int main(int argc, char **argv) {
           sw != NULL && sw == lobbyWindow() && !IsWindowVisible(GetConsoleWindow()));
     check("Tieu de cua so doi thanh 'Caro - Cốt truyện'", sw != NULL);
     /* man dat ten trong cua so: go "Minh Châu" + Enter */
+    postKey(sw, VK_RETURN); Sleep(200);                   /* Enter khi chua go: khong di tiep (khong goi y ten) */
+    check("Man dat ten: Enter khi o trong -> van o man dat ten", storyWindow() == sw);
     postText(sw, L"Minh Ch\x00E2u");
-    postKey(sw, VK_RETURN); Sleep(300);
+    postKey(sw, VK_RETURN); Sleep(300);                   /* dat ten xong -> phan mo dau */
+    postKey(sw, VK_RETURN); Sleep(150);                   /* Enter: hien het chu tranh 1 */
+    postKey(sw, VK_ESCAPE); Sleep(300);                   /* Esc: bo qua phan mo dau -> man chon chuong */
     {
         char buf[300];
         readAll("caro_story.txt", buf, sizeof buf);
@@ -493,6 +497,7 @@ int main(int argc, char **argv) {
     sw = NULL;
     for (int t = 0; t < 50 && !sw; t++) { Sleep(100); sw = storyWindow(); }
     postKey(sw, VK_ESCAPE); Sleep(300);                   /* Esc o man dat ten = giu ten */
+    postKey(sw, VK_ESCAPE); Sleep(300);                   /* Esc: bo qua phan mo dau */
     postKey(sw, VK_ESCAPE);                               /* Esc o man chon chuong = ve sanh cho */
     {
         int back = waitLobby(3000);

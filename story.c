@@ -519,6 +519,25 @@ static const Chapter CHAPTERS[STORY_CHAPTERS] = {
               "Tip: the Fire Dragon attacks fiercely from every side. Remember exactly five - and never give up.") } },
 };
 
+/* ---------------- phan mo dau (sau khi dat ten): 5 tranh minh hoa ---------------- */
+/* Cau thu 4 co %s = ten nhan vat chinh. */
+static const StoryText PROLOGUE[STORY_PROLOGUE] = {
+    { "Ở Vương quốc Caro, năm ngôi sao thẳng hàng tạo thành Ấn Ngũ Tinh - phép thuật mạnh nhất thế gian. Mọi tranh chấp đều được phân xử trên bàn cờ caro, và công chúa Lạc Nhi mang trong mình Ấn Ngũ Tinh cổ xưa.",
+      "In the Kingdom of Caro, five stars in a row form the Five-Star Seal, the mightiest magic in the world. Every dispute is settled on a caro board, and Princess Lac Nhi carries the ancient Seal within her." },
+    { "Đêm lễ hội Trăng Rằm, mặt trăng bỗng nhuốm đỏ như máu. Hỏa Long gầm lên xé toạc bầu trời, sà xuống hoàng cung và cắp công chúa bay về phía Hắc Long Sơn.",
+      "On the night of the Full Moon Festival, the moon suddenly turned blood red. The Fire Dragon tore through the sky, swooped onto the palace and carried the princess off toward Dragon Peak." },
+    { "Công chúa bị nhốt trong lồng pha lê đen trên đỉnh tháp. Khi trăng máu tròn vào đêm thứ hai mươi, linh hồn cô sẽ bị dùng để phong ấn rồng mãi mãi.",
+      "The princess is locked in a black crystal cage atop the tower. When the blood moon is full on the twentieth night, her soul will be used to seal the dragon forever." },
+    { "Bạn là %s, hiệp sĩ trẻ của làng Khởi Đầu, con của Hiệp sĩ Thiên - người đã lên núi đánh rồng mười năm trước và không bao giờ trở về. Trong tay bạn là thanh kiếm của cha.",
+      "You are %s, a young knight of Dawn Village, child of Sir Thien - who climbed the mountain to fight the dragon ten years ago and never returned. In your hand is your father's sword." },
+    { "Nhiệm vụ: vượt qua 20 thử thách caro qua Làng Khởi Đầu, Rừng Sương Mù, Vương Đô và Hắc Long Sơn, rồi cứu công chúa trước khi trăng máu tròn. Hành trình bắt đầu!",
+      "Your mission: win 20 caro trials across Dawn Village, the Misty Forest, the Royal Capital and Dragon Peak, and rescue the princess before the blood moon is full. The journey begins!" },
+};
+
+const char *storyPrologue(int k) {
+    return (k >= 0 && k < STORY_PROLOGUE) ? storyText(PROLOGUE[k]) : "";
+}
+
 const Chapter *storyGet(int idx) {
     return (idx >= 0 && idx < STORY_CHAPTERS) ? &CHAPTERS[idx] : NULL;
 }
