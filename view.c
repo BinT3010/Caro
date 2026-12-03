@@ -58,6 +58,19 @@ static void printSpaces(int n) {
     printText(s);
 }
 
+/* In `n` lan chuoi s (1 ky tu UTF-8, vd "═") tai (x, y). */
+static void printRepeat(int x, int y, const char *s, int n) {
+    char buf[4 * SCREEN_W + 1];
+    size_t len = strlen(s), pos = 0;
+    if (n > SCREEN_W) n = SCREEN_W;
+    for (int i = 0; i < n && pos + len < sizeof buf; i++) {
+        memcpy(buf + pos, s, len);
+        pos += len;
+    }
+    buf[pos] = '\0';
+    printAt(x, y, buf);
+}
+
 void goToXY(int x, int y) {
     COORD coord = { (short)x, (short)y };
     SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
@@ -453,18 +466,210 @@ void drawHelpLine(int y, const char *text) {
     setColor(7, 0);
 }
 
-void drawMenu(const char *title, const char *const items[], int n, int sel) {
-    int w = 32, x = (SCREEN_W - w) / 2;     /* du rong cho "Chơi với máy - Trung bình" */
-    int tw = utf8Width(title);
-    setColor(COLOR_TITLE, 0);
-    printPad((SCREEN_W - tw) / 2, 5, title, tw);
-    for (int i = 0; i < n; i++) {
-        char buf[160];
-        snprintf(buf, sizeof buf, "  %s", items[i]);     /* printPad them khoang trang cho du w o */
-        setColor(i == sel ? 0 : 7, i == sel ? COLOR_HILITE_BG : 0);
-        printPad(x, 9 + 2 * i, buf, w);
+/* ================= sanh cho + menu (khung, thanh chon, logo) ================= */
+
+/* Khung 2 net (╔═╗ ║ ╚═╝) rong w, cao h; ben trong xoa trang. title (co the NULL) nam tren vien. */
+static void drawBox(int x, int y, int w, int h, int color, const char *title, int titleColor) {
+    setColor(color, 0);
+    printAt(x, y, "╔");
+    printRepeat(x + 1, y, "═", w - 2);
+    printAt(x + w - 1, y, "╗");
+    for (int i = 1; i < h - 1; i++) {
+        printAt(x, y + i, "║");
+        printSpaces(w - 2);
+        printAt(x + w - 1, y + i, "║");
     }
+    printAt(x, y + h - 1, "╚");
+    printRepeat(x + 1, y + h - 1, "═", w - 2);
+    printAt(x + w - 1, y + h - 1, "╝");
+    if (title && title[0]) {
+        char buf[80];
+        snprintf(buf, sizeof buf, " %s ", title);
+        setColor(titleColor, 0);
+        printAt(x + 3, y, buf);
+    }
+}
+
+/* Thanh chon rong w: dang chon = nen sang + mui ten ►; icon (co the NULL) dung truoc nhan. */
+static void drawBar(int x, int y, int w, const char *icon, const char *label, int sel) {
+    int bg = sel ? COLOR_HILITE_BG : 0;
+    int lx = icon ? x + 6 : x + 3;
+    setColor(sel ? 0 : 7, bg);
+    printPad(x, y, "", w);                          /* nen ca thanh */
+    printAt(x + 1, y, sel ? "►" : " ");
+    if (icon) {
+        setColor(sel ? 0 : 14, bg);
+        printAt(x + 3, y, icon);
+    }
+    setColor(sel ? 0 : 7, bg);
+    printPad(lx, y, label, x + w - lx - 1);
+}
+
+/* Menu phu (Ván mới, Thời gian): tieu de + khung chua cac thanh chon. */
+void drawMenu(const char *title, const char *const items[], int n, int sel) {
+    int w = 38, h = 2 * n + 3;
+    int x = (SCREEN_W - w) / 2, y = 8;
+    char buf[160];
+    snprintf(buf, sizeof buf, "══════  %s  ══════", title);
+    int bw = utf8Width(buf);
+    setColor(COLOR_TITLE, 0);
+    printPad((SCREEN_W - bw) / 2, 5, buf, bw);
+    drawBox(x, y, w, h, 11, NULL, 0);
+    for (int i = 0; i < n; i++)
+        drawBar(x + 2, y + 2 + 2 * i, w - 4, NULL, items[i], i == sel);   /* nhan toi da 30 o */
     drawHelpLine(SCREEN_H - 2, tr(S_HELP_MENU));
+}
+
+/* ---- Sanh cho (man hinh chinh) ----
+ *   hang 3-7   : logo CARO bang ky tu khoi
+ *   hang 9     : cau gioi thieu
+ *   hang 11-24 : the "SANH CHO" (menu) ben trai, the "THANH TICH" (ban co mini, so van) ben phai
+ *   hang 26    : trang thai am thanh / ngon ngu;  hang SCREEN_H-2: huong dan phim */
+#define LOBBY_LOGO_Y 3
+#define LOBBY_TAG_Y 9
+#define LOBBY_CARD_Y 11
+#define LOBBY_CARD_H 14
+#define LOBBY_CARD_W 37                         /* 2 the + khoang cach 4 o + le 6 o moi ben = 90 */
+#define LOBBY_LEFT_X 6
+#define LOBBY_RIGHT_X (SCREEN_W - 6 - LOBBY_CARD_W)
+#define LOBBY_STATUS_Y (SCREEN_H - 4)
+
+/* Moi chu cai 6 cot x 5 hang; '#' = 1 o khoi (ve rong 2 ky tu cho can doi voi chieu cao dong). */
+static const char *const LOGO_GLYPH[4][5] = {
+    { " #####", "##    ", "##    ", "##    ", " #####" },   /* C */
+    { " #### ", "##  ##", "######", "##  ##", "##  ##" },   /* A */
+    { "##### ", "##  ##", "##### ", "## ## ", "##  ##" },   /* R */
+    { " #### ", "##  ##", "##  ##", "##  ##", " #### " },   /* O */
+};
+static const int LOGO_COLOR[4] = { 12, 14, 11, 10 };
+
+static void drawLogo(int y) {
+    const int gw = 6, cell = 2, gap = 2;
+    int total = 4 * gw * cell + 3 * gap;
+    int x0 = (SCREEN_W - total) / 2;
+    for (int g = 0; g < 4; g++) {
+        setColor(LOGO_COLOR[g], 0);
+        for (int r = 0; r < 5; r++) {
+            const char *row = LOGO_GLYPH[g][r];
+            for (int c = 0; c < gw; ) {
+                if (row[c] != '#') { c++; continue; }
+                int run = 0;
+                while (c + run < gw && row[c + run] == '#') run++;
+                printRepeat(x0 + g * (gw * cell + gap) + c * cell, y + r, "█", run * cell);
+                c += run;
+            }
+        }
+    }
+}
+
+/* Ban co mini trang tri: 9 x 5, day X cheo thang duoc to vang (W = quan X trong day thang). */
+static const char *const LOBBY_BOARD[5] = {
+    "..WO.....",
+    "..OW.....",
+    "...OW....",
+    "....OW...",
+    "......W..",
+};
+
+static void drawMiniBoard(int x, int y) {
+    for (int r = 0; r < 5; r++) {
+        for (int c = 0; c < 9; c++) {
+            char ch = LOBBY_BOARD[r][c];
+            if (ch == 'W') setColor(0, 14);
+            else setColor(ch == 'X' ? 12 : (ch == 'O' ? 9 : 8), 0);
+            printAt(x + 2 * c, y + r, ch == '.' ? "·" : (ch == 'O' ? "O" : "X"));
+        }
+    }
+    setColor(7, 0);
+}
+
+static void drawLobbyRecord(int x, int y) {
+    int inner = LOBBY_CARD_W - 2, ix = x + 1;
+    char buf[160], n1[64], n2[64];
+
+    /* ten 2 nguoi choi mac dinh (doi trong Cai dat) */
+    utf8Fit(n1, sizeof n1, settings.name[0], 12, 0);
+    utf8Fit(n2, sizeof n2, settings.name[1], 12, 0);
+    int w1 = utf8Width(n1), w2 = utf8Width(n2);
+    int nx = ix + (inner - (w1 + 4 + w2)) / 2;
+    setColor(12, 0);
+    printAt(nx, y + 2, n1);
+    setColor(8, 0);
+    printAt(nx + w1, y + 2, " vs ");
+    setColor(9, 0);
+    printAt(nx + w1 + 4, y + 2, n2);
+
+    drawMiniBoard(ix + (inner - 17) / 2, y + 3);
+
+    setColor(8, 0);
+    printRepeat(ix + 1, y + 8, "─", inner - 2);
+
+    if (historyCount == 0) {
+        setColor(14, 0);
+        printPad(ix + 1, y + 9, tr(S_LOBBY_EMPTY), inner - 2);
+        return;
+    }
+    int xw = 0, ow = 0, dw = 0;
+    for (int i = 0; i < historyCount; i++) {
+        if (history[i].result == RES_X_WIN) xw++;
+        else if (history[i].result == RES_O_WIN) ow++;
+        else dw++;
+    }
+    setColor(15, 0);
+    snprintf(buf, sizeof buf, tr(S_LOBBY_TOTAL), historyCount);
+    printPad(ix + 1, y + 9, buf, inner - 2);
+    setColor(7, 0);
+    snprintf(buf, sizeof buf, tr(S_LOBBY_SCORE), xw, ow, dw);
+    printPad(ix + 1, y + 10, buf, inner - 2);
+    const HistoryEntry *e = &history[historyCount - 1];
+    const char *res = tr(e->result == RES_X_WIN ? S_HIST_X_WIN : (e->result == RES_O_WIN ? S_HIST_O_WIN : S_HIST_DRAW));
+    setColor(8, 0);
+    snprintf(buf, sizeof buf, tr(S_LOBBY_LAST), strlen(e->when) > 5 ? e->when + 5 : e->when, res);   /* bo "YYYY-" cho vua the */
+    printPad(ix + 1, y + 11, buf, inner - 2);
+}
+
+/* Dong trang thai: am thanh (xanh = bat) va ngon ngu, can giua. */
+static void drawLobbyStatus(int y) {
+    char s1[80], s2[80], v[16];
+    snprintf(s1, sizeof s1, tr(S_LOBBY_SOUND), tr(settings.soundOn ? S_ON : S_OFF));
+    if (settings.soundOn) {
+        snprintf(v, sizeof v, " %d%%", settings.volume);
+        size_t n = strlen(s1);
+        snprintf(s1 + n, sizeof s1 - n, "%s", v);
+    }
+    snprintf(s2, sizeof s2, tr(S_LOBBY_LANG), tr(S_LANG_NAME));
+    int w1 = utf8Width(s1) + 2, w2 = utf8Width(s2);     /* +2: "♪ " truoc am thanh */
+    int x = (SCREEN_W - (w1 + 7 + w2)) / 2;
+    printPad(0, y, "", SCREEN_W - 1);
+    setColor(settings.soundOn ? 10 : 8, 0);
+    printAt(x, y, "♪ ");
+    printText(s1);
+    setColor(8, 0);
+    printAt(x + w1, y, "   │   ");
+    setColor(11, 0);
+    printText(s2);
+    setColor(7, 0);
+}
+
+/* Ve 1 lan khi vao sanh cho: logo, 2 the, trang thai, huong dan. Cac thanh chon ve bang drawLobbyMenu. */
+void drawLobbyScreen(void) {
+    drawLogo(LOBBY_LOGO_Y);
+    int tw = utf8Width(tr(S_LOBBY_TAGLINE));
+    setColor(COLOR_TITLE, 0);
+    printPad((SCREEN_W - tw) / 2, LOBBY_TAG_Y, tr(S_LOBBY_TAGLINE), tw);
+    drawBox(LOBBY_LEFT_X, LOBBY_CARD_Y, LOBBY_CARD_W, LOBBY_CARD_H, 11, tr(S_LOBBY_TITLE), COLOR_TITLE);
+    drawBox(LOBBY_RIGHT_X, LOBBY_CARD_Y, LOBBY_CARD_W, LOBBY_CARD_H, 8, tr(S_LOBBY_RECORD), COLOR_TITLE);
+    drawLobbyRecord(LOBBY_RIGHT_X, LOBBY_CARD_Y);
+    drawLobbyStatus(LOBBY_STATUS_Y);
+    drawHelpLine(SCREEN_H - 2, tr(S_HELP_MENU));
+}
+
+/* Ve lai cac thanh chon trong the ben trai (goi moi lan doi muc dang chon). */
+void drawLobbyMenu(const char *const items[], int n, int sel) {
+    static const char *const icon[] = { "♦", "▼", "≡", "☼", "×" };   /* moi/tai/lich su/cai dat/thoat */
+    for (int i = 0; i < n; i++)
+        drawBar(LOBBY_LEFT_X + 2, LOBBY_CARD_Y + 2 + 2 * i, LOBBY_CARD_W - 4,
+                i < 5 ? icon[i] : "•", items[i], i == sel);
 }
 
 void drawSettings(int sel) {

@@ -99,6 +99,7 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 | Them | Gioi han thoi gian 5/10/15 phut moi ben (kieu co vua), het gio la thua | `model.c` (turnClock...), `control.c` (timeMenu, readKey), `view.c` (drawTime) |
 | Them | Toan bo giao dien bang **tieng Viet co dau**; ten nguoi choi go duoc tieng Viet (toi da 20 ky tu), luu dung vao file luu / lich su / cai dat (UTF-8) | `view.c` (printText), `utf8.c`, `control.c` (readText), `storage.c` (sanitizeName) |
 | Them | Chon ngon ngu **Tieng Viet / English** trong Cai dat (Enter hoac A/D), doi ngay, luu vao `caro_settings.cfg` (`lang=vi` / `lang=en`). Ten mac dinh ("Người chơi 1" <-> "Player 1") doi theo ngon ngu | `lang.c` (tr), `storage.c` (settingsSetLanguage), `control.c` (toggleLanguage) |
+| Them | **Sanh cho** (man hinh chinh): logo CARO bang ky tu khoi, the menu (thanh chon sang + icon), the **Thanh tich** (ban co mini, ten 2 nguoi choi, tong so van, X/O thang/hoa, van gan nhat lay tu lich su) va dong trang thai am thanh/ngon ngu. Menu "Van moi" / "Thoi gian" dung chung kieu khung + thanh chon | `view.c` (drawLobbyScreen, drawLobbyMenu, drawMenu), `control.c` (runLobby), `lang.c` (S_LOBBY_*) |
 
 ## Cau truc ma nguon
 - `model.c/h`: du lieu ban co + luat choi (khong dung Windows nen test duoc).

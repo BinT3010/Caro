@@ -1,6 +1,6 @@
 /* Kiem thu GIAO DIEN CARO tu dong: chay caro.exe trong 1 cua so console rieng, "bam phim"
  * nhu nguoi choi that, doc lai man hinh (ky tu + mau) de kiem tra tung chuc nang:
- * menu, danh co, to sang, thang, choi lai, luu/tai, Esc, dau may De/Kho, di lai,
+ * sanh cho (logo + the thanh tich), menu, danh co, to sang, thang, choi lai, luu/tai, Esc, dau may De/Kho, di lai,
  * dat ten khi bat dau van (go tieng Viet co dau), dong ho 5/10/15 phut, het gio
  * (ca nguoi va may), Lich su, Cai dat, Thoat.
  * Man hinh duoc doc dang Unicode (ReadConsoleOutputCharacterW) roi doi sang UTF-8, nen
@@ -182,6 +182,11 @@ int main(int argc, char **argv) {
     check("Menu chinh hien 'C A R O' + 5 muc tieng Viet", waitFor("C A R O", 3000) && onScreen("Ván mới")
           && onScreen("Tải ván") && onScreen("Lịch sử đấu") && onScreen("Cài đặt") && onScreen("Thoát"));
     check("Dong huong dan menu co dau", onScreen("W/S hoặc mũi tên: chọn    Enter: đồng ý    Esc: quay lại"));
+    check("Sanh cho: the SANH CHO + THANH TICH + cau gioi thieu + dong trang thai",
+          onScreen("SẢNH CHỜ") && onScreen("THÀNH TÍCH") && onScreen("Nối 5 quân liên tiếp để chiến thắng")
+          && onScreen("Âm thanh:") && onScreen("Ngôn ngữ: Tiếng Việt"));
+    check("Sanh cho: dong ten 2 nguoi choi mac dinh + ban co mini (day X thang)",
+          onScreen(" vs ") && onScreen("·"));
     enter();
     check("Menu VAN MOI co du 4 che do, chu 'Trung bình' khong bi cat",
           waitFor("VÁN MỚI", 2000) && onScreen("2 người chơi") && onScreen("Chơi với máy - Dễ")
@@ -440,6 +445,8 @@ int main(int argc, char **argv) {
     esc();
     check("Menu chinh bang tieng Anh", waitFor("New Game", 2000) && onScreen("Load Game") && onScreen("Match History")
           && onScreen("Settings") && onScreen("Exit") && onScreen("W/S or arrow keys: select    Enter: OK    Esc: back"));
+    check("Sanh cho tieng Anh", onScreen("LOBBY") && onScreen("RECORD") && onScreen("Connect five in a row to win")
+          && onScreen("Sound:") && onScreen("Language: English"));
     {
         char buf[500]; readAll("caro_settings.cfg", buf, sizeof buf);
         check("File cai dat luu 'lang=en'", strstr(buf, "lang=en\n") != NULL);
