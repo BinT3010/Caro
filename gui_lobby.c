@@ -38,7 +38,7 @@
 #define TIMER_ID 1
 
 /* bo cuc (toa do pixel ao) */
-#define PANEL_W 128
+#define PANEL_W 140
 #define PANEL_X ((VW - PANEL_W) / 2)  /* bang menu giua, ngay duoi chu CARO */
 #define PANEL_Y 118
 #define ITEM_Y0 (PANEL_Y + 13)
@@ -52,6 +52,7 @@ static HWND hwnd;
 static int running, chosen;
 static const char *const *menuItems;
 static int menuN, sel, hoverBtn = -1;
+static double slide[16];               /* do truot sang phai cua tung muc (0..SLIDE) */
 static int lastMX = -1, lastMY = -1;   /* vi tri chuot lan truoc (-1: chua biet, vua hien cua so) */
 static int pxs = 3, offX, offY;      /* moi pixel ao = pxs x pxs diem anh that; goc khung trong cua so */
 static unsigned *bg;                 /* nen da thu nho VW x VH (0x00RRGGBB) */
@@ -161,6 +162,62 @@ static unsigned hash2(int x, int y) { unsigned h = (unsigned)x * 374761393u + (u
 /* chon 1 trong 2 mau theo ti le t bang dither Bayer -> chuyen mau thanh cac o ca ro nhu game 16-bit */
 static unsigned dith(int x, int y, unsigned a, unsigned b, double t) { return (t * 16 > BAYER[y & 3][x & 3] + 0.5) ? b : a; }
 
+static void bgSet(int x, int y, unsigned c) { if (x >= 0 && y >= 0 && x < VW && y < VH) bg[y * VW + x] = c; }
+static void bgRect(int x, int y, int w, int h, unsigned c) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) bgSet(i, j, c); }
+
+/* Than thap/tuong: mau toi, mep trai sang (anh trang ben trai), vai vien gach sam. */
+static void bgWall(int x, int y, int w, int h) {
+    for (int j = y; j < y + h; j++)
+        for (int i = x; i < x + w; i++) {
+            unsigned c = RGBX(40, 30, 66);
+            if (i == x) c = RGBX(96, 82, 140);
+            else if (i == x + 1) c = RGBX(62, 50, 98);
+            else if (i == x + w - 1) c = RGBX(24, 18, 42);
+            else if ((j - y) % 4 == 3 && ((i + ((j - y) / 4) * 2) % 5) != 0) c = RGBX(32, 24, 54);   /* hang gach */
+            bgSet(i, j, c);
+        }
+}
+static void bgBattlement(int x, int y, int w) {          /* rang cua tren dinh tuong */
+    for (int i = x; i < x + w; i += 3) bgRect(i, y - 2, 2, 2, i == x ? RGBX(96, 82, 140) : RGBX(40, 30, 66));
+}
+static void bgRoof(int x, int top, int w) {             /* mai non nhon mau do sam, nua trai sang */
+    int hgt = w + w / 3;
+    for (int k = 0; k < hgt; k++) {
+        double half = (w / 2.0 + 1) * k / (double)hgt;
+        int cx = x + w / 2;
+        for (int i = (int)(cx - half); i <= (int)(cx + half); i++)
+            bgSet(i, top - hgt + k, i < cx ? RGBX(150, 46, 60) : RGBX(92, 26, 42));
+    }
+}
+static void bgWindow(int x, int y) { bgSet(x, y, RGBX(255, 214, 110)); bgSet(x, y + 1, RGBX(240, 160, 60)); }
+
+static void bgCastle(void) {
+    int base = 196;
+    for (int x = 270; x < VW; x++) {                     /* doi */
+        int t = 184 + (x - 338) * (x - 338) / 160;
+        for (int y = t; y < VH; y++) bgSet(x, y, y < t + 2 ? RGBX(44, 34, 70) : RGBX(22, 16, 40));
+    }
+    bgWall(312, 156, 54, base - 156);  bgBattlement(312, 156, 54);        /* tuong chinh */
+    bgWall(300, 138, 14, base - 138);  bgRoof(300, 138, 14);              /* thap trai */
+    bgWall(364, 144, 14, base - 144);  bgRoof(364, 144, 14);              /* thap phai */
+    bgWall(331, 122, 16, 34);          bgRoof(331, 122, 16);              /* thap giua cao */
+    bgWall(318, 146, 10, 10);          bgBattlement(318, 146, 10);        /* 2 thap nho tren tuong */
+    bgWall(350, 146, 10, 10);          bgBattlement(350, 146, 10);
+    for (int y = 98; y < 104; y++) bgSet(339, y, RGBX(170, 160, 190));   /* co tren thap giua */
+    bgRect(340, 98, 5, 3, RGBX(220, 50, 50)); bgSet(344, 99, RGBX(160, 30, 40));
+    /* cong vom */
+    for (int y = base - 12; y < base; y++)
+        for (int x = 333; x < 345; x++) {
+            int dy = y - (base - 12), dx = x - 339;
+            if (dy < 4 && dx * dx > (dy + 2) * 9) continue;
+            bgSet(x, y, y == base - 12 + (dx * dx > 9 ? 1 : 0) ? RGBX(70, 56, 100) : RGBX(12, 8, 22));
+        }
+    /* cua so sang den */
+    static const int W[][2] = { { 306, 146 }, { 306, 160 }, { 306, 174 }, { 370, 152 }, { 370, 166 },
+                                { 338, 130 }, { 338, 140 }, { 322, 166 }, { 356, 166 }, { 322, 178 }, { 356, 178 } };
+    for (int i = 0; i < (int)(sizeof W / sizeof W[0]); i++) bgWindow(W[i][0], W[i][1]);
+}
+
 static void buildBackground(void) {
     bg = (unsigned *)malloc(sizeof(unsigned) * VW * VH);
     if (!bg) return;
@@ -222,6 +279,7 @@ static void buildBackground(void) {
             double t = 0.35 * (1 - fabs(y - 163) / 13.0) * (0.6 + 0.4 * sin(x * 0.05 + y * 0.2));
             if (t > 0 && (BAYER[y & 3][x & 3] / 16.0) < t) bg[y * VW + x] = mixx(bg[y * VW + x], RGBX(150, 120, 170), 0.5);
         }
+    bgCastle();
     /* rung thong den o day */
     for (int t = 0; t < 70; t++) {
         unsigned h = hash2(t, 77);
@@ -398,6 +456,32 @@ static void pixelFrame(int x, int y, int w, int h, unsigned edge, unsigned inner
     vline(x + 2, y + 3, y + h - 4, inner); vline(x + w - 3, y + 3, y + h - 4, inner);
 }
 
+#define SLIDE 22                     /* muc dang chon dich sang phai 22 diem (cho thanh kiem) */
+
+/* Muc dang chon truot dan sang phai, cac muc khac truot ve cho cu (moi nhip timer). */
+static void tickMenu(void) {
+    for (int i = 0; i < menuN && i < 16; i++) {
+        double t = i == sel ? SLIDE : 0;
+        slide[i] += (t - slide[i]) * 0.45;
+        if (fabs(t - slide[i]) < 0.3) slide[i] = t;
+    }
+}
+
+/* Thanh kiem pixel nho nam ngang, mui sang phai: num - chuoi - chan kiem - luoi. (x, cy) = num, tam doc. */
+static void miniSword(int x, int cy) {
+    unsigned ol = RGBX(28, 16, 12), g1 = RGBX(255, 222, 110), g2 = RGBX(190, 120, 30);
+    prect(x, cy - 1, 2, 3, g1); pset(x + 1, cy + 1, g2);                       /* num */
+    pset(x - 1, cy, ol); hline(x, x + 1, cy - 2, ol); hline(x, x + 1, cy + 2, ol);
+    hline(x + 2, x + 3, cy, RGBX(110, 60, 24)); pset(x + 2, cy - 1, ol); pset(x + 3, cy - 1, ol); pset(x + 2, cy + 1, ol); pset(x + 3, cy + 1, ol);
+    vline(x + 4, cy - 3, cy + 3, g1); vline(x + 5, cy - 3, cy + 3, g2);         /* chan kiem */
+    pset(x + 4, cy - 4, ol); pset(x + 5, cy - 4, ol); pset(x + 4, cy + 4, ol); pset(x + 5, cy + 4, ol);
+    for (int i = x + 6; i <= x + 15; i++) {                                     /* luoi */
+        pset(i, cy - 2, ol); pset(i, cy - 1, RGBX(250, 252, 255)); pset(i, cy, RGBX(190, 200, 216)); pset(i, cy + 1, ol);
+    }
+    pset(x + 16, cy - 1, RGBX(190, 200, 216)); pset(x + 16, cy, RGBX(120, 130, 150));   /* mui */
+    pset(x + 16, cy - 2, ol); pset(x + 16, cy + 1, ol); pset(x + 17, cy - 1, ol); pset(x + 17, cy, ol);
+}
+
 static void drawMenu(void) {
     unsigned gold = RGBX(240, 190, 80), goldD = RGBX(120, 80, 30);
     int h = (ITEM_Y0 - PANEL_Y) + menuN * ITEM_STEP + 6;
@@ -417,13 +501,13 @@ static void drawMenu(void) {
             for (int j = 0; j < ITEM_H; j++) hline(x, x + w - 1, y + j, mixx(RGBX(255, 224, 120), RGBX(200, 120, 30), j / (double)ITEM_H));
             hline(x, x + w - 1, y, RGBX(255, 246, 200));
             hline(x, x + w - 1, y + ITEM_H - 1, RGBX(120, 64, 16));
-            if ((tick / 8) % 2 == 0)              /* mui ten nhap nhay */
-                for (int k = 0; k < 4; k++) vline(x - 6 + k, y + 3 + k, y + ITEM_H - 4 - k, gold);
         } else if (i == hoverBtn) {
             pdim(x, y, w, ITEM_H, 0.6, RGBX(70, 44, 40));
         }
         unsigned tc = on ? RGBX(40, 14, 6) : (i == menuN - 1 ? RGBX(236, 150, 140) : RGBX(244, 232, 208));
-        ptext(x + 6, y, menuItems[i], fText, tc, RGBX(8, 6, 12), !on);
+        int dx = i < 16 ? (int)(slide[i] + 0.5) : 0;
+        if (on && dx > 4) miniSword(x + 2 - (SLIDE - dx), y + ITEM_H / 2);   /* kiem truot vao cung chu */
+        ptext(x + 6 + dx, y, menuItems[i], fText, tc, RGBX(8, 6, 12), !on);
         addHit(x, y, w, ITEM_H, i);
     }
 }
@@ -524,6 +608,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             tick++;
             tickEmbers();
+            tickMenu();
             InvalidateRect(h, NULL, FALSE);
             return 0;
         case WM_SIZE:
