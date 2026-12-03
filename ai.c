@@ -24,19 +24,24 @@ const char *aiModeText(int level) {
     }
 }
 
-#define N BOARD_SIZE
-#define CAND_MAX (N * N)
+/* Ban co dang xet: R hang x C cot (12x12 voi che do console, toi da AI_MAX_ROWS x AI_MAX_COLS
+ * voi cot truyen - vd giay vo 30x20). */
+#define CAND_MAX (AI_MAX_ROWS * AI_MAX_COLS)
+static int R = BOARD_SIZE, C = BOARD_SIZE;
+/* Luat Gomoku chuan (cot truyen Phan 4): chi DUNG 5 quan moi thang, hang >= 6 khong tinh. */
+static int exact;
 
 static const int DR[4] = { 0, 1, 1, 1 };   /* ngang, doc, cheo \, cheo / */
 static const int DC[4] = { 1, 0, 1, -1 };
 
-static int b[N][N];                         /* ban sao ban co de thu nuoc */
+static int b[AI_MAX_ROWS][AI_MAX_COLS];                         /* ban sao ban co de thu nuoc */
 
-static int inside(int r, int c) { return r >= 0 && r < N && c >= 0 && c < N; }
+static int inside(int r, int c) { return r >= 0 && r < R && c >= 0 && c < C; }
 
 static void copyBoard(void) {
-    for (int i = 0; i < N; i++)
-        for (int j = 0; j < N; j++)
+    R = C = BOARD_SIZE;
+    for (int i = 0; i < R; i++)
+        for (int j = 0; j < C; j++)
             b[i][j] = chessBoard[i][j].mark;
 }
 
@@ -46,24 +51,32 @@ static int makesFive(int r, int c, int p) {
         int cnt = 1;
         for (int rr = r + DR[d], cc = c + DC[d]; inside(rr, cc) && b[rr][cc] == p; rr += DR[d], cc += DC[d]) cnt++;
         for (int rr = r - DR[d], cc = c - DC[d]; inside(rr, cc) && b[rr][cc] == p; rr -= DR[d], cc -= DC[d]) cnt++;
-        if (cnt >= WIN_LEN) return 1;
+        if (exact ? cnt == WIN_LEN : cnt >= WIN_LEN) return 1;
     }
     return 0;
+}
+
+/* Luat dung 5: cua so 5 o (sr,sc)..(er,ec) ma ngay truoc / ngay sau co quan p thi lap day
+ * se thanh hang >= 6 -> khong dung de thang duoc. */
+static int overlineWindow(int sr, int sc, int er, int ec, int d, int p) {
+    if (!exact) return 0;
+    int br = sr - DR[d], bc = sc - DC[d], ar = er + DR[d], ac = ec + DC[d];
+    return (inside(br, bc) && b[br][bc] == p) || (inside(ar, ac) && b[ar][ac] == p);
 }
 
 /* So o trong ma p danh vao la thang ngay ("so cho thang"). >= 2 la doi thu khong chan kip. */
 static int countWinCells(int p, int stopAt) {
     int k = 0;
-    for (int i = 0; i < N; i++)
-        for (int j = 0; j < N; j++)
+    for (int i = 0; i < R; i++)
+        for (int j = 0; j < C; j++)
             if (b[i][j] == 0 && makesFive(i, j, p) && ++k >= stopAt) return k;
     return k;
 }
 
 /* Tim 1 o ma p danh vao la thang ngay. */
 static int findWinCell(int p, int *r, int *c) {
-    for (int i = 0; i < N; i++)
-        for (int j = 0; j < N; j++)
+    for (int i = 0; i < R; i++)
+        for (int j = 0; j < C; j++)
             if (b[i][j] == 0 && makesFive(i, j, p)) { *r = i; *c = j; return 1; }
     return 0;
 }
@@ -78,14 +91,14 @@ static int nearStone(int r, int c) {
 
 static int listCandidates(int cr[], int cc[]) {
     int n = 0;
-    for (int i = 0; i < N; i++)
-        for (int j = 0; j < N; j++)
+    for (int i = 0; i < R; i++)
+        for (int j = 0; j < C; j++)
             if (b[i][j] == 0 && nearStone(i, j)) { cr[n] = i; cc[n] = j; n++; }
     if (n == 0) {                                       /* ban trong: danh giua */
-        int m = N / 2;
-        for (int i = 0; i < N && n == 0; i++)
-            for (int j = 0; j < N && n == 0; j++) {
-                int r = (m + i) % N, c = (m + j) % N;
+        int mr = R / 2, mc = C / 2;
+        for (int i = 0; i < R && n == 0; i++)
+            for (int j = 0; j < C && n == 0; j++) {
+                int r = (mr + i) % R, c = (mc + j) % C;
                 if (b[r][c] == 0) { cr[n] = r; cc[n] = c; n++; }
             }
     }
@@ -109,7 +122,7 @@ static long lineScore(int r, int c, int p) {
                 if (v == -p) { blocked = 1; break; }
                 if (v == p) cnt++;
             }
-            if (!blocked) s += T[cnt > WIN_LEN ? WIN_LEN : cnt];
+            if (!blocked && !overlineWindow(sr, sc, er, ec, d, p)) s += T[cnt > WIN_LEN ? WIN_LEN : cnt];
         }
     }
     return s;
@@ -153,8 +166,8 @@ static long evalBoard(int p) {
     static const long THEIRS[WIN_LEN + 1] = { 0, 1, 10, 120, 3000, 0 };
     long s = 0;
     for (int d = 0; d < 4; d++)
-        for (int r = 0; r < N; r++)
-            for (int c = 0; c < N; c++) {
+        for (int r = 0; r < R; r++)
+            for (int c = 0; c < C; c++) {
                 int er = r + (WIN_LEN - 1) * DR[d], ec = c + (WIN_LEN - 1) * DC[d];
                 if (!inside(er, ec)) continue;
                 int mine = 0, theirs = 0;
@@ -163,8 +176,8 @@ static long evalBoard(int p) {
                     if (v == p) mine++;
                     else if (v == -p) theirs++;
                 }
-                if (mine && !theirs) s += MINE[mine];
-                else if (theirs && !mine) s -= THEIRS[theirs];
+                if (mine && !theirs && !overlineWindow(r, c, er, ec, d, p)) s += MINE[mine];
+                else if (theirs && !mine && !overlineWindow(r, c, er, ec, d, -p)) s -= THEIRS[theirs];
             }
     return s;
 }
@@ -212,8 +225,8 @@ static void searchMove(int me, int *row, int *col) {
 #define VCF_DEPTH 5                                     /* toi da 5 nuoc 4 cua minh */
 static int vcf(int p, int depth, int *r, int *c) {
     if (depth == 0) return 0;
-    for (int i = 0; i < N; i++)
-        for (int j = 0; j < N; j++) {
+    for (int i = 0; i < R; i++)
+        for (int j = 0; j < C; j++) {
             if (b[i][j] != 0 || !nearStone(i, j)) continue;
             b[i][j] = p;
             int wins = countWinCells(p, 2);
@@ -235,12 +248,12 @@ static int vcf(int p, int depth, int *r, int *c) {
     return 0;
 }
 
-int aiChooseMove(int level, int me, int *row, int *col) {
+/* Chon nuoc tren ban sao b[R][C] (da chep san). */
+static int chooseOnCopy(int level, int me, int *row, int *col) {
     static int cr[CAND_MAX], cc[CAND_MAX];
     static long sc[CAND_MAX];
     int opp = -me;
 
-    copyBoard();
     int n = listCandidates(cr, cc);
     if (n == 0) return 0;                               /* ban co day */
 
@@ -281,4 +294,22 @@ int aiChooseMove(int level, int me, int *row, int *col) {
         else if (s == bestScore && rand() % ++ties == 0) { *row = r; *col = c; }
     }
     return 1;
+}
+
+int aiChooseMove(int level, int me, int *row, int *col) {
+    copyBoard();
+    exact = 0;
+    return chooseOnCopy(level, me, row, col);
+}
+
+int aiChooseMoveGrid(int level, int me, const signed char *cells, int rows, int cols, int stride,
+                     int exactFive, int *row, int *col) {
+    if (rows < 1 || cols < 1 || rows > AI_MAX_ROWS || cols > AI_MAX_COLS) return 0;
+    exact = exactFive != 0;
+    R = rows;
+    C = cols;
+    for (int i = 0; i < R; i++)
+        for (int j = 0; j < C; j++)
+            b[i][j] = cells[i * stride + j];
+    return chooseOnCopy(level, me, row, col);
 }

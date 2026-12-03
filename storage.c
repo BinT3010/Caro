@@ -250,6 +250,10 @@ int loadGame(const char *file) {
  * Moi dong:  YYYY-MM-DD HH:MM|ketqua|ten X|ten O|so nuoc|so giay
  */
 int historyAppend(int result) {
+    return historyAppendEntry(result, session.name[0], session.name[1], totalMoves, clockElapsed());
+}
+
+int historyAppendEntry(int result, const char *nameX, const char *nameO, int moves, int seconds) {
     char when[32];
     time_t now = time(NULL);
     struct tm *tmv = localtime(&now);
@@ -258,8 +262,7 @@ int historyAppend(int result) {
 
     FILE *f = fopen(HISTORY_FILE, "a");
     if (!f) return SAVE_ERR_IO;
-    fprintf(f, "%s|%d|%s|%s|%d|%d\n", when, result, session.name[0], session.name[1],
-            totalMoves, clockElapsed());
+    fprintf(f, "%s|%d|%s|%s|%d|%d\n", when, result, nameX, nameO, moves, seconds);
     return fclose(f) == 0 ? SAVE_OK : SAVE_ERR_IO;
 }
 

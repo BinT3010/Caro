@@ -15,6 +15,8 @@
 #include "utf8.h"
 #include "lang.h"
 #include "gui_lobby.h"
+#include "gui_story.h"
+#include "story.h"
 
 #define AI_DELAY_MS 350          /* may "suy nghi" mot chut cho nguoi choi kip nhin */
 
@@ -435,7 +437,7 @@ static void askPlayerNames(int level) {
     setColor(7, 0);
     for (int who = 0; who < count; who++) {
         int y = 6 + 2 * who;
-        snprintf(label, sizeof label, tr(S_NAME_PROMPT), marks[who], session.name[who]);
+        snprintf(label, sizeof label, tr(S_NAME_PROMPT), marks[who]);
         for (;;) {
             if (!readText(3, y, label, buf, NAME_LEN, NAME_CHARS, TEXT_NAME)) buf[0] = '\0';   /* Esc = giu ten */
             if (setPlayerName(who, buf) != NAME_DUPLICATE) break;
@@ -454,13 +456,17 @@ static void askPlayerNames(int level) {
     Sleep(900);                                 /* cho nguoi choi nhin lai ten vua dat */
 }
 
-static void newGame(int level, int limitSeconds) {
+/* Phien moi cho che do `level`: ten mac dinh lay tu Cai dat, may cam quan O. */
+static void prepareSession(int level) {
     resetSession();
+    if (level != AI_NONE)
+        snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", aiName(level));
+}
+
+/* Bat dau tran (ten da dat, thoi gian da chon). */
+static void newGame(int level, int limitSeconds) {
     aiLevel = level;
     timeLimitSec = limitSeconds;                /* giu nguyen cho cac van choi lai */
-    if (level != AI_NONE)                       /* may cam quan O */
-        snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", aiName(level));
-    askPlayerNames(level);
     soundPlay(SND_START);
     startGame();
     playMatch();
@@ -588,7 +594,8 @@ static int timeMenu(void) {
     }
 }
 
-/* New Game: chon che do choi, roi chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
+/* New Game: chon che do -> dat ten (2 nguoi: nguoi 1 roi nguoi 2; dau may: ten nguoi choi)
+ * -> chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
 static void newGameMenu(void) {
     const char *const items[] = { tr(S_MODE_2P), tr(S_MODE_AI_EASY), tr(S_MODE_AI_MEDIUM),
                                   tr(S_MODE_AI_HARD), tr(S_BACK) };
@@ -596,6 +603,8 @@ static void newGameMenu(void) {
     for (;;) {
         int sel = runMenu(tr(S_TITLE_NEW_GAME), items, 5);
         if (sel < 0 || sel > 3) return;         /* Quay lai / Esc */
+        prepareSession(levels[sel]);
+        askPlayerNames(levels[sel]);
         int limit = timeMenu();
         if (limit == 0) continue;
         newGame(levels[sel], limit);
@@ -603,16 +612,57 @@ static void newGameMenu(void) {
     }
 }
 
+/* ---------------- cot truyen ----------------
+ * Che do cot truyen chay trong cua so do hoa rieng (gui_story.c). Trong luc do an cua so
+ * console; dong cua so cot truyen thi hien lai console va ve lai menu. */
+/* Dat ten nhan vat chinh truoc khi vao cot truyen (Enter de trong / Esc: giu ten cu).
+ * Ten duoc luu cung tien trinh (caro_story.txt). */
+static void askStoryName(void) {
+    char label[200], buf[NAME_LEN];
+    storyLoad();
+    clearScreen();
+    setColor(14, 0);
+    printAt(3, 2, tr(S_TITLE_NAMES));
+    setColor(8, 0);
+    snprintf(label, sizeof label, tr(S_NAMES_HELP), NAME_CHARS);
+    printAt(3, 3, label);
+    printAt(3, 4, tr(S_STORY_NAME_HELP));
+    setColor(7, 0);
+    snprintf(label, sizeof label, tr(S_NAME_PROMPT), 'X');
+    if (!readText(3, 6, label, buf, NAME_LEN, NAME_CHARS, TEXT_NAME)) buf[0] = '\0';   /* Esc = giu ten */
+    storySetPlayerName(buf);
+    storySave();
+    clearInputField(3, 6);
+    snprintf(label, sizeof label, tr(S_NAME_DONE), 'X');
+    drawInputField(3, 6, label, storyPlayerName());
+    showCursor(0);
+    Sleep(700);                                 /* cho nguoi choi nhin lai ten vua dat */
+}
+
+static void storyMenu(void) {
+    askStoryName();
+    HWND con = GetConsoleWindow();
+    if (con) ShowWindow(con, SW_HIDE);
+    guiStoryRun();
+    if (con) {
+        ShowWindow(con, SW_SHOW);
+        SetForegroundWindow(con);
+    }
+    while (_kbhit()) _getch();                 /* bo phim bam trong luc o cua so do hoa */
+    clearScreen();
+}
+
 void mainMenu(void) {
     for (;;) {
         /* tao lai moi lan: ngon ngu co the vua doi trong Cai dat */
-        const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
+        const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_STORY), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
-        switch (guiLobbyRun(items, 5)) {         /* sanh cho do hoa (gui_lobby.c) */
+        switch (guiLobbyRun(items, 6)) {         /* sanh cho do hoa (gui_lobby.c) */
             case 0: newGameMenu(); break;
-            case 1: loadFromMenu(); break;
-            case 2: historyScreen(); break;
-            case 3: settingsScreen(); break;
+            case 1: storyMenu(); break;
+            case 2: loadFromMenu(); break;
+            case 3: historyScreen(); break;
+            case 4: settingsScreen(); break;
             default: return;
         }
     }

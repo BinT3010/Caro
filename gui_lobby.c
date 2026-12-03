@@ -34,12 +34,13 @@
 #define LB_SS 2                      /* ve lop tinh gap 2 lan roi thu nho */
 #define TIMER_ID 1
 
-/* vi tri 2 the (logic) */
-#define MENU_X 296
+/* vi tri the Sanh cho (logic): o giua, du cho 6 nut */
+#define CARD_W 420
+#define MENU_X ((LW - CARD_W) / 2)
 #define CARD_Y 370
-#define CARD_W 328
-#define CARD_H 272
-#define REC_X 656
+#define CARD_H 284
+#define BTN_STEP 41
+#define BTN_H 35
 
 static HWND hwnd;
 static int running, chosen;
@@ -552,7 +553,6 @@ static void buildScene(int pw, int ph) {
             }
         /* nen mo cua 2 the (trong suot ~ 78%) */
         blendRect(d, pw, ph, MENU_X, CARD_Y, CARD_W, CARD_H, 18, RGB(10, 8, 20), 0.80);
-        blendRect(d, pw, ph, REC_X, CARD_Y, CARD_W, CARD_H, 18, RGB(10, 8, 20), 0.80);
         blendRect(d, pw, ph, 340, 660, 600, 50, 24, RGB(6, 5, 14), 0.55);
     }
     SelectObject(mem, old);
@@ -586,7 +586,7 @@ static void tickEmbers(void) {
 static void drawEmbers(void) {
     for (int i = 0; i < N_EMBER; i++) {
         double x = ember[i].x + sin(ember[i].ph) * 6, y = ember[i].y;
-        int inCard = (y > CARD_Y && y < CARD_Y + CARD_H && ((x > MENU_X && x < MENU_X + CARD_W) || (x > REC_X && x < REC_X + CARD_W)));
+        int inCard = y > CARD_Y && y < CARD_Y + CARD_H && x > MENU_X && x < MENU_X + CARD_W;
         if (inCard || y > 660) continue;
         double fade = (y - 200) / (LH - 200.0);
         COLORREF c = mix(RGB(255, 220, 120), RGB(255, 90, 30), 1 - fade);
@@ -618,11 +618,12 @@ static void cardFrame(double x, const char *title, COLORREF accent) {
 }
 
 static void drawMenu(void) {
-    static const WCHAR *icons[] = { L"\x2694", L"\x2B73", L"\x2630", L"\x2699", L"\x2715" };   /* kiem, tai, sach, banh rang, thoat */
+    /* kiem (van moi), vuong mien (cot truyen), tai, danh sach, banh rang, thoat */
+    static const WCHAR *icons[] = { L"\x2694", L"\x265B", L"\x2B73", L"\x2630", L"\x2699", L"\x2715" };
     COLORREF gold = RGB(232, 182, 72);
     cardFrame(MENU_X, tr(S_LOBBY_TITLE), gold);
     for (int i = 0; i < menuN; i++) {
-        double x = MENU_X + 24, y = CARD_Y + 34 + i * 45, w = CARD_W - 48, h = 38;
+        double x = MENU_X + 30, y = CARD_Y + 30 + i * BTN_STEP, w = CARD_W - 60, h = BTN_H;
         int on = i == sel;
         if (on) {
             BeginPath(dc); RoundRect(dc, (int)x, (int)y, (int)(x + w), (int)(y + h), 14, 14); EndPath(dc);
@@ -636,68 +637,15 @@ static void drawMenu(void) {
             rboxLine(x, y, w, h, 14, RGB(70, 52, 50), 1);
         }
         COLORREF tc = on ? RGB(40, 14, 8) : (i == menuN - 1 ? RGB(230, 150, 140) : RGB(240, 228, 206));
-        const WCHAR *ic = i < 5 ? icons[i] : L"\x2726";
+        const WCHAR *ic = i < 6 ? icons[i] : L"\x2726";
         SelectObject(dc, fSym);
         SetTextColor(dc, on ? RGB(90, 30, 10) : gold);
         SetBkMode(dc, TRANSPARENT);
         SetTextAlign(dc, TA_LEFT | TA_TOP);
-        TextOutW(dc, (int)(x + 16), (int)(y + 6), ic, (int)wcslen(ic));
-        text(x + 54, y + 7, menuItems[i], on ? fItemB : fItem, tc);
+        TextOutW(dc, (int)(x + 18), (int)(y + 4), ic, (int)wcslen(ic));
+        text(x + 58, y + 5, menuItems[i], on ? fItemB : fItem, tc);
         addHit(x, y, w, h, i);
     }
-}
-
-static void drawRecord(void) {
-    COLORREF red = RGB(226, 88, 70);
-    char buf[200], n1[64], n2[64];
-    cardFrame(REC_X, tr(S_LOBBY_RECORD), red);
-    double cx = REC_X + CARD_W / 2.0, y = CARD_Y + 28;
-    snprintf(n1, sizeof n1, "%s", settings.name[0]);
-    snprintf(n2, sizeof n2, "%s", settings.name[1]);
-    int w1 = textW(n1, fBold), w2 = textW(n2, fBold), wv = textW(" vs ", fBody);
-    double x = cx - (w1 + wv + w2) / 2.0;
-    text(x, y, n1, fBold, RGB(255, 120, 110));
-    text(x + w1, y + 2, " vs ", fBody, RGB(160, 150, 170));
-    text(x + w1 + wv, y, n2, fBold, RGB(120, 170, 255));
-
-    /* ban co nho: day X cheo thang duoc to vang */
-    static const char *const B[5] = { "..XO.....", "..OX.....", "...OX....", "....OX...", "......X.." };
-    double bx = cx - 9 * 21 / 2.0, by = y + 36, cs = 21;
-    rbox(bx - 8, by - 8, 9 * cs + 16, 5 * cs + 16, 12, RGB(214, 170, 108), RGB(120, 80, 40), 2);
-    for (int i = 0; i <= 5; i++) seg(bx, by + i * cs, bx + 9 * cs, by + i * cs, RGB(140, 100, 56), 1);
-    for (int j = 0; j <= 9; j++) seg(bx + j * cs, by, bx + j * cs, by + 5 * cs, RGB(140, 100, 56), 1);
-    for (int r = 0; r < 5; r++)
-        for (int c = 0; c < 9; c++) {
-            double px = bx + c * cs + cs / 2.0, py = by + r * cs + cs / 2.0;
-            if (B[r][c] == 'X') {
-                rbox(px - 10, py - 10, 20, 20, 6, RGB(255, 224, 120), RGB(255, 224, 120), 0);
-                seg(px - 6, py - 6, px + 6, py + 6, RGB(190, 30, 30), 4);
-                seg(px + 6, py - 6, px - 6, py + 6, RGB(190, 30, 30), 4);
-            } else if (B[r][c] == 'O') {
-                BeginPath(dc); Ellipse(dc, (int)(px - 7), (int)(py - 7), (int)(px + 7), (int)(py + 7)); EndPath(dc);
-                finish(0, RGB(30, 80, 200), 4, 0);
-            }
-        }
-    double ty = by + 5 * cs + 20;
-    seg(REC_X + 26, ty - 8, REC_X + CARD_W - 26, ty - 8, RGB(90, 60, 60), 1);
-    if (historyCount == 0) {
-        textC(cx, ty + 4, tr(S_LOBBY_EMPTY), fBody, RGB(255, 214, 120));
-        return;
-    }
-    int xw = 0, ow = 0, dw = 0;
-    for (int i = 0; i < historyCount; i++) {
-        if (history[i].result == RES_X_WIN) xw++;
-        else if (history[i].result == RES_O_WIN) ow++;
-        else dw++;
-    }
-    snprintf(buf, sizeof buf, tr(S_LOBBY_TOTAL), historyCount);
-    textC(cx, ty, buf, fBold, RGB(250, 240, 220));
-    snprintf(buf, sizeof buf, tr(S_LOBBY_SCORE), xw, ow, dw);
-    textC(cx, ty + 25, buf, fBody, RGB(214, 200, 190));
-    const HistoryEntry *e = &history[historyCount - 1];
-    const char *res = tr(e->result == RES_X_WIN ? S_HIST_X_WIN : (e->result == RES_O_WIN ? S_HIST_O_WIN : S_HIST_DRAW));
-    snprintf(buf, sizeof buf, tr(S_LOBBY_LAST), strlen(e->when) > 5 ? e->when + 5 : e->when, res);
-    textC(cx, ty + 48, buf, fSmall, RGB(160, 146, 150));
 }
 
 static void drawStatus(void) {
@@ -742,7 +690,6 @@ static void paintFrame(HDC target, int cw, int ch) {
     drawEmbers();
     textC(LW / 2.0, 318, tr(S_LOBBY_SUBTITLE), fSub, RGB(255, 226, 170));
     drawMenu();
-    drawRecord();
     drawStatus();
     ModifyWorldTransform(mem, NULL, MWT_IDENTITY);
     SelectClipRgn(mem, NULL);
@@ -881,7 +828,6 @@ int guiLobbyRun(const char *const items[], int n) {
     menuN = n;
     sel = 0;                                        /* moi lan vao sanh cho: chon san muc dau */
     hoverBtn = -1;
-    historyLoad();                                  /* the thanh tich: so van moi nhat */
     if (!hwnd) createWindow();
     if (!hwnd) return n - 1;
     SetWindowTextW(hwnd, W(tr(S_LOBBY_WINDOW_TITLE)));

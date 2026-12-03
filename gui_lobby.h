@@ -1,8 +1,8 @@
 #pragma once
 /* ===================== GUI_LOBBY: sanh cho do hoa (chu de fantasy) =====================
  * Cua so Win32 + GDI rieng: phong canh dem fantasy (trang, nui, lau dai, suong, tan lua),
- * logo CARO vang kim co thanh kiem dam xuyen va rong do nam tren chu "RO", the menu va
- * the thanh tich. Thiet ke o 1280 x 720 (16:9) va tu co gian + can giua theo kich thuoc
+ * logo CARO vang kim co thanh kiem dam xuyen va rong do nam tren chu "RO", the menu
+ * (Van moi, Cot truyen, Tai van, Lich su dau, Cai dat, Thoat). Thiet ke o 1280 x 720 (16:9) va tu co gian + can giua theo kich thuoc
  * cua so (phong to / keo gian van nam giua). Canh nen + logo + rong ve o do phan giai gap
  * doi roi thu nho (net, khong rang cua) va chi ve lai khi doi kich thuoc cua so.
  *

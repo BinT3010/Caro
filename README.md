@@ -5,7 +5,7 @@ Viet bang **C thuan (C99)**, mo hinh Model - View - Control, chay tren Windows c
 ## Cach bien dich va chay
 
 **Quan trong:** phai chay trong cua so console that (cmd / Windows Terminal / PowerShell), khong chay trong o "Debug Console" cua VS Code.
-Chuong trinh can lien ket thu vien `winmm` (am thanh) va `gdi32` (cua so sanh cho do hoa).
+Chuong trinh can lien ket thu vien `winmm` (am thanh) va `gdi32` (cua so do hoa: sanh cho va che do cot truyen).
 
 `caro.exe` **khong** nam trong repo (da khai bao trong `.gitignore`), moi thanh vien tu bien dich tren may minh.
 
@@ -49,7 +49,7 @@ Thang khi co **5 quan lien tiep** (ngang, doc, cheo), 6 quan tro len cung tinh. 
 Cuoi van: chon *Choi lai* (Y) hoac *Ve menu* (N/Esc). Diem so cua 2 nguoi duoc giu qua cac van lien tiep.
 
 ### Gioi han thoi gian (kieu dong ho co vua)
-*New Game* -> chon che do choi -> chon **5 phut**, **10 phut** hoac **15 phut** (Quay lai/Esc: chon lai che do).
+*New Game* -> chon che do choi -> **dat ten** (2 nguoi: nguoi choi 1 (X) roi nguoi choi 2 (O); choi voi may: chi ten nguoi choi) -> chon **5 phut**, **10 phut** hoac **15 phut** (Quay lai/Esc: chon lai che do).
 - Moi ben (nguoi choi hoac may) co **tong** so phut do cho **ca van**. Dong ho cua ben nao chi chay trong
   luot cua ben do, **khong** duoc cong them sau moi nuoc. Ben nao het gio truoc thi **thua**
   (dong thong bao ghi "HET GIO!"), ket qua duoc ghi vao diem va lich su nhu thang/thua binh thuong.
@@ -82,6 +82,39 @@ Moi lan bam U xoa nuoc vua roi cua may **va** nuoc cua ban ngay truoc do, con tr
 de ban danh lai. Bam nhieu lan de lui nhieu nuoc; khong gioi han so lan, bang thong so hien so lan da dung.
 Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui duoc cac nuoc danh sau khi tai).
 
+### Cot truyen (cua so do hoa, choi voi may, offline)
+Menu chinh -> **Cot truyen** mo **1 cua so do hoa rieng** (Win32 + GDI, co san trong Windows, khong can cai them gi);
+trong luc do cua so console duoc an, dong cua so cot truyen thi console hien lai o menu chinh.
+"Duong den ngoi vuong caro" gom **20 chuong** chia 4 phan, moi chuong la 1 tran voi 1 doi thu co ten, tinh cach va chan dung rieng (ve minh hoa nua nguoi tren).
+Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti le man hinh (100%, 125%, 150%...).
+- **Man chon chuong**: danh sach 20 chuong (dau tich = da thang, o khoa = chua mo), ben phai la chan dung doi thu,
+  kieu ban co, do kho, thoi gian, co duoc di lai khong, 1 cau trich loi thoai va thanh tien trinh.
+  Mui ten len/xuong (hoac nhap chuot) chon chuong, trai/phai nhay phan, Enter / nut "Vao chuong", Esc ve menu console.
+- **Man loi thoai** (kieu visual novel): canh nen theo phan (lop hoc, cong vien, khan phong quoc gia, thanh pho dem),
+  nguoi choi ben trai, doi thu ben phai, nguoi dang noi giu mau, nguoi nghe chuyen kieu tranh chi.
+  Chu hien dan tung ky tu; Enter / Space / nhap chuot sang cau tiep, Esc hoac nut "Bo qua" toi cau cuoi.
+- **Man thi dau**: ban co theo tung phan:
+  | Phan | Ban co |
+  |---|---|
+  | 1 - Truong hoc | **Giay vo o li 30 hang x 20 cot** (gay xoan, le do, X muc xanh, O muc do) |
+  | 2 - Khu vuc | Ban go cau lac bo 15 x 15 |
+  | 3 - Quoc gia | Ban thi dau 15 x 15 |
+  | 4 - The gioi | **Ban go chuan quoc te**: 15 x 15 giao diem, 5 diem sao, toa do A-O / 1-15; **quan den / trang dat tai giao diem** (nguoi choi cam quan den, di truoc; may cam quan trang); **luat Gomoku chuan: chi DUNG 5 quan moi thang**, hang 6 quan tro len khong tinh (ca 2 ben, may cung danh theo luat nay) |
+  Nhap chuot vao o (hoac mui ten + Enter) de danh; o dang tro duoc to sang, nuoc vua danh co cham vang,
+  duong thang nhap nhay. Khung ben phai: chan dung + dong ho tung ben (het gio la thua), so nuoc, trang thai
+  ("Luot cua ban" / "... dang suy nghi"). May tinh nuoc o luong rieng nen cua so khong bi dung hinh.
+  U / nut "Di lai" (chi Phan 1), Esc / nut "Bo tran" (hoi lai; Y = bo, Enter/Esc = danh tiep; bo tran khong tinh ket qua).
+- Luat "dung 5 quan" cua Phan 4 duoc giai thich trong loi thoai dau chuong 16 (HLV Quang + 1 cau meo), co nhan
+  "Luat: dung 5 quan moi thang" o man chon chuong / man VS / man thi dau; tao hang 6 quan thi game bao "khong tinh thang".
+- Thang thi mo khoa chuong sau; thua hoac hoa thi "Dau lai". Tran cot truyen duoc ghi vao Lich su dau.
+- Chon **Cot truyen** se hoi **ten nhan vat chinh** truoc khi mo cua so (Enter de trong / Esc: giu ten cu; lan dau mac dinh la ten nguoi choi 1 trong Cai dat).
+- Tien trinh luu trong `caro_story.txt` (`cleared=N`: da qua chuong 1..N; `name=...`: ten nhan vat chinh).
+- Noi dung (nhan vat, chuong, loi thoai VI/EN, kieu ban cua tung phan) nam trong `story.c`. Chan dung 18 nhan vat duoc
+  **ve bang code** trong `avatar.c` (duong cong, elip...; bang `LOOKS`: mau da, toc, mat, kieu toc, mat, mieng, ao,
+  phu kien), ve o do phan giai gap 3 roi thu nho cho min. Xem truoc ca bo ma khong can mo game:
+  `gcc -std=c99 -O2 -I. tools/avatar_sheet.c avatar.c story.c lang.c model.c utf8.c storage.c ai.c sound.c -o avatar_sheet.exe -lgdi32 -lwinmm`
+  roi `avatar_sheet.exe avatars.bmp`.
+
 ## Doi chieu voi yeu cau de bai
 | Muc | Noi dung | Nam o dau |
 |---|---|---|
@@ -93,13 +126,14 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 | Them | Am thanh chinh duoc (bat/tat + am luong 0-100%, nghe thu) | `sound.c`, man hinh Cai dat |
 | Them | Luu lich su dau (ngay gio, 2 nguoi, ket qua, so nuoc, thoi gian), xem/xoa trong menu Lich su dau | `storage.c` -> `caro_history.txt` |
 | Them | Doi ten nguoi choi (luu lai) | Cai dat -> `caro_settings.cfg` |
-| Them | Dat ten khi thi dau: sau khi chon che do + thoi gian, nhap ten X/O (choi voi may: chi nhap ten nguoi). De trong/Esc = giu ten mac dinh tu Cai dat; khong cho 2 nguoi trung ten | `control.c` (askPlayerNames), `storage.c` (setPlayerName) |
+| Them | Dat ten ngay khi chon che do (truoc khi chon thoi gian): 2 nguoi -> ten nguoi choi 1 (X) roi nguoi choi 2 (O); choi voi may -> chi ten nguoi choi; Cot truyen -> ten nhan vat chinh (luu cung tien trinh trong `caro_story.txt`). De trong/Esc = giu ten mac dinh; khong cho 2 nguoi trung ten | `control.c` (askPlayerNames, askStoryName), `storage.c` (setPlayerName), `story.c` (storyPlayerName) |
 | Them | Choi voi may (AI) 3 muc De / Trung binh / Kho | `ai.c` (aiChooseMove), `control.c` (newGameMenu, aiMove) |
 | Them | Di lai (phim U), chi khi choi voi may | `model.c` (undoMove), `control.c` (undoVsAi) |
 | Them | Gioi han thoi gian 5/10/15 phut moi ben (kieu co vua), het gio la thua | `model.c` (turnClock...), `control.c` (timeMenu, readKey), `view.c` (drawTime) |
 | Them | Toan bo giao dien bang **tieng Viet co dau**; ten nguoi choi go duoc tieng Viet (toi da 20 ky tu), luu dung vao file luu / lich su / cai dat (UTF-8) | `view.c` (printText), `utf8.c`, `control.c` (readText), `storage.c` (sanitizeName) |
 | Them | Chon ngon ngu **Tieng Viet / English** trong Cai dat (Enter hoac A/D), doi ngay, luu vao `caro_settings.cfg` (`lang=vi` / `lang=en`). Ten mac dinh ("Người chơi 1" <-> "Player 1") doi theo ngon ngu | `lang.c` (tr), `storage.c` (settingsSetLanguage), `control.c` (toggleLanguage) |
-| Them | **Sanh cho do hoa** chu de fantasy (kiem si va rong): cua so Win32 + GDI rieng voi canh nen dem (trang co quang sang, sao, nui, lau dai, suong, tan lua bay), logo CARO vang kim co thanh kiem dam xuyen (luoi kiem luon ra sau chu A va O) va rong do nam tren chu "RO"; the Sanh cho (nut bam chuot/phim) va the Thanh tich (ban co mini, so van, van gan nhat). Thiet ke 1280x720, tu co gian va luon nam giua khi phong to / keo gian cua so; canh + logo ve o do phan giai gap doi roi thu nho cho min. Chon muc thi chuyen sang man console tuong ung roi tu quay lai | `gui_lobby.c` (guiLobbyRun), `control.c` (mainMenu) |
+| Them | **Sanh cho do hoa** chu de fantasy (kiem si va rong): cua so Win32 + GDI rieng voi canh nen dem (trang co quang sang, sao, nui, lau dai, suong, tan lua bay), logo CARO vang kim co thanh kiem dam xuyen (luoi kiem luon ra sau chu A va O) va rong do nam tren chu "RO"; the Sanh cho (nut bam chuot/phim, co muc Cot truyen). Thiet ke 1280x720, tu co gian va luon nam giua khi phong to / keo gian cua so; canh + logo ve o do phan giai gap doi roi thu nho cho min. Chon muc thi chuyen sang man console tuong ung roi tu quay lai | `gui_lobby.c` (guiLobbyRun), `control.c` (mainMenu) |
+| Them | Che do **Cot truyen** trong **cua so do hoa** (chuot + ban phim): 20 chuong dau voi may, mo khoa tung chuong, loi thoai kieu visual novel voi chan dung pixel art, moi phan 1 kieu ban (giay vo 30x20, ban go, ban thi dau, ban chung ket), dong ho, luu tien trinh | `gui_story.c` (cua so), `board.c` (ban co bat ky), `ai.c` (aiChooseMoveGrid), `story.c` (noi dung), `avatar.c` (chan dung) |
 
 ## Cau truc ma nguon
 - `model.c/h`: du lieu ban co + luat choi (khong dung Windows nen test duoc).
@@ -111,15 +145,19 @@ Lich su nuoc di bat dau lai khi sang van moi hoac khi tai van tu file (chi lui d
 - `ai.c/h`: may chon nuoc di (chi doc ban co, khong ve man hinh, khong dung Windows nen test duoc).
   Cham diem moi o trong theo cac "cua so" 5 o (tan cong + phong thu), muc Kho them chuoi nuoc 4 (VCF) va tim kiem 4 nuoc (alpha-beta).
 - `control.c/h`, `main.c`: luong game, doc phim, menu.
+- `story.c/h`: nhan vat, 20 chuong, loi thoai, ngat dong, tien trinh cot truyen (khong dung Windows nen test duoc).
+- `avatar.c/h`: ve chan dung 18 nhan vat (Win32 GDI, khu rang cua, luu dem theo kich thuoc).
+- `board.c/h`: ban co kich thuoc bat ky (toi da 30x30) cho cot truyen: danh, tim duong thang, hoa, di lai (khong dung Windows nen test duoc).
+- `gui_story.c/h`: cua so do hoa cua che do cot truyen (Win32 + GDI): man chon chuong, loi thoai, thi dau.
 - `lang.c/h`: **toan bo chu hien thi** cua 2 ngon ngu (Tieng Viet, English). Code goi `tr(S_...)` thay vi viet chu thang.
   Them cau moi: them ma vao `enum StrId` trong `lang.h`, roi them ban dich cho CA HAI bang trong `lang.c`
   (test logic bao loi neu thieu ban dich, neu `%d`/`%s` cua 2 ban khac nhau, hoac cau qua dai so voi man hinh).
 - `utf8.c/h`: xu ly chuoi UTF-8 (dem ky tu, cat/can le theo ky tu, Backspace, so sanh khong phan biet hoa/thuong ca chu co dau).
 - `tests/test_logic.c`: kiem thu phan logic (khong bat buoc de nop bai). Chay trong VS Code:
   `Terminal > Run Task... > test logic`, hoac trong cmd:
-  `gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c -o test_logic.exe -lwinmm && test_logic.exe`
+  `gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c avatar.c board.c -o test_logic.exe -lwinmm -lgdi32 && test_logic.exe`
 - `tests/ui_test.c`: kiem thu **giao dien** tu dong - tu mo cua so game, bam phim nhu nguoi choi va doc lai
-  man hinh de kiem tra 90 diem (menu, danh co, thang, luu/tai, dau may, di lai, dong ho, het gio, chu co dau, doi ngon ngu...).
+  man hinh de kiem tra 98 diem (menu, danh co, thang, luu/tai, dau may, di lai, dong ho, het gio, chu co dau, doi ngon ngu, mo / dong cua so cot truyen...).
   Chay trong thu muc rieng (huong dan o dau file); ket qua ghi vao `uitest.log`.
 
 ## Khac voi code cu

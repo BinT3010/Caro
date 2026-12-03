@@ -357,13 +357,14 @@ void printChessChar(int t) {
 
 static void drawBanner(int res, int color) {
     char buf[200], out[256];
+    const char *aiLabel = aiName(aiLevel);
     if (aiLevel != AI_NONE && res != RES_DRAW) {       /* dau voi may */
         int aiWon = res == (AI_MARK == 1 ? RES_X_WIN : RES_O_WIN);
         if (aiWon)
-            snprintf(buf, sizeof buf, tr(S_AI_WON), aiName(aiLevel));
+            snprintf(buf, sizeof buf, tr(S_AI_WON), aiLabel);
         else
             snprintf(buf, sizeof buf, tr(S_YOU_BEAT_AI),
-                     session.name[playerIndex(-AI_MARK)], aiName(aiLevel));
+                     session.name[playerIndex(-AI_MARK)], aiLabel);
     } else {
         switch (res) {
             case RES_X_WIN:

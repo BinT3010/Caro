@@ -1,6 +1,6 @@
 /* Kiem thu GIAO DIEN CARO tu dong: chay caro.exe trong 1 cua so console rieng, "bam phim"
  * nhu nguoi choi that, doc lai man hinh (ky tu + mau) de kiem tra tung chuc nang:
- * sanh cho (logo + the thanh tich), menu, danh co, to sang, thang, choi lai, luu/tai, Esc, dau may De/Kho, di lai,
+ * menu, danh co, to sang, thang, choi lai, luu/tai, Esc, dau may De/Kho, di lai,
  * dat ten khi bat dau van (go tieng Viet co dau), dong ho 5/10/15 phut, het gio
  * (ca nguoi va may), Lich su, Cai dat, Thoat.
  * Man hinh duoc doc dang Unicode (ReadConsoleOutputCharacterW) roi doi sang UTF-8, nen
@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <wchar.h>
 #ifndef VK_PACKET
 #define VK_PACKET 0xE7          /* MinGW.org cu khong co: phim "ky tu Unicode" (bo go tieng Viet dung) */
@@ -116,7 +117,21 @@ static void typeUtf8(const char *s) {
     }
 }
 
-/* Sanh cho la cua so do hoa rieng (lop "CaroLobbyWindow") cua game; trong luc no hien, console bi an. */
+/* Cua so do hoa cua che do cot truyen (cung tien trinh voi game). */
+static HWND foundStory;
+static BOOL CALLBACK findStoryWnd(HWND h, LPARAM lp) {
+    DWORD p; char cls[64];
+    (void)lp;
+    GetWindowThreadProcessId(h, &p);
+    GetClassNameA(h, cls, sizeof cls);
+    if (p == pi.dwProcessId && strcmp(cls, "CaroStoryWindow") == 0) { foundStory = h; return FALSE; }
+    return TRUE;
+}
+static HWND storyWindow(void) { foundStory = NULL; EnumWindows(findStoryWnd, 0); return foundStory; }
+static void postKey(HWND h, WPARAM vk) { if (h) PostMessageW(h, WM_KEYDOWN, vk, 0); Sleep(120); }
+
+/* Sanh cho la cua so do hoa rieng (lop "CaroLobbyWindow") cua game; trong luc no hien, console bi an.
+ * Thu tu muc: 0 Van moi, 1 Cot truyen, 2 Tai van, 3 Lich su dau, 4 Cai dat, 5 Thoat. */
 static HWND foundLobby;
 static BOOL CALLBACK findLobbyWnd(HWND h, LPARAM lp) {
     DWORD p; char cls[64];
@@ -192,6 +207,7 @@ int main(int argc, char **argv) {
     fputs("sound=0\nvolume=50\nname1=An\nname2=Bình\n", cfg);
     fclose(cfg);
     remove("caro_history.txt");
+    remove("caro_story.txt");                    /* cot truyen bat dau tu chuong 1 */
 
     STARTUPINFOA si;
     memset(&si, 0, sizeof si); si.cb = sizeof si;
@@ -229,23 +245,25 @@ int main(int argc, char **argv) {
           waitFor("VÁN MỚI", 2000) && onScreen("2 người chơi") && onScreen("Chơi với máy - Dễ")
           && onScreen("Chơi với máy - Trung bình") && onScreen("Chơi với máy - Khó") && onScreen("Quay lại"));
     enter();
-    check("Menu THOI GIAN co 5 / 10 / 15 phut", waitFor("THỜI GIAN", 2000) && onScreen("5 phút mỗi bên")
+    check("Chon che do 2 nguoi -> DAT TEN ngay (truoc khi chon thoi gian): hoi ten nguoi 1 (X), mac dinh \"An\"",
+          waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000) && onScreen("Người chơi X: ")
+          && onScreen("Tối đa 20 ký tự") && !seenNow("THỜI GIAN") && !seenNow("mặc định \""));
+    esc(); esc();                                         /* Esc = giu ten X, giu ten O */
+    check("Dat ten xong -> menu THOI GIAN co 5 / 10 / 15 phut", waitFor("THỜI GIAN", 3000) && onScreen("5 phút mỗi bên")
           && onScreen("10 phút mỗi bên") && onScreen("15 phút mỗi bên"));
     esc();
     check("Esc o menu thoi gian -> quay lai chon che do", waitFor("VÁN MỚI", 2000));
     enter();
-    waitFor("THỜI GIAN", 2000);
-    enter();
-    check("Man hinh DAT TEN: hoi ten X, mac dinh \"An\" (tu Cai dat)",
-          waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000) && onScreen("Người chơi X (mặc định \"An\")")
-          && onScreen("Tối đa 20 ký tự"));
+    check("Chon lai che do -> hoi lai ten nguoi 1", waitFor("Người chơi X: ", 2000));
     enter();                                              /* Enter de trong -> giu ten An */
     check("Enter de trong: giu ten X = An, hoi ten O (mac dinh \"Bình\" - doc tu file cai dat co dau)",
-          waitFor("Người chơi X: An", 1500) && onScreen("Người chơi O (mặc định \"Bình\")"));
+          waitFor("Người chơi X: An", 1500) && onScreen("Người chơi O: "));
     text("aN"); enter();                                  /* trung ten X (khac hoa thuong) */
     check("Ten O trung ten X (khac hoa thuong) -> bao loi, hoi lai", waitFor("Tên bị trùng", 1500)
-          && onScreen("Người chơi O (mặc định \"Bình\")"));
+          && onScreen("Người chơi O: "));
     enter();                                              /* giu ten Bình */
+    check("Dat xong ten nguoi 2 -> chon thoi gian", waitFor("THỜI GIAN", 3000));
+    enter();                                              /* 5 phut */
     check("Vao ban co: HUD 'Giờ mỗi bên: 5 phút'", waitFor("Giờ mỗi bên: 5 phút", 3000));
     dump("bat dau van 2 nguoi 5 phut");
     check("HUD: che do 2 nguoi, ten An / Bình, con lai 05:00", onScreen("Chế độ: 2 người chơi") && onScreen("[X] An")
@@ -341,14 +359,15 @@ int main(int argc, char **argv) {
     /* ================= B. Dau voi may De, 10 phut + di lai ================= */
     logp("\n=== B. DAU VOI MAY DE, 10 PHUT, DI LAI ===\n");
     lobbyPick(0); waitFor("VÁN MỚI", 2000); down(1); enter();
-    waitFor("THỜI GIAN", 2000); down(1); enter();
     check("Dau may: man hinh DAT TEN chi hoi ten nguoi (X)", waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000)
-          && onScreen("Người chơi X (mặc định \"An\")") && !seenNow("Người chơi O"));
+          && onScreen("Người chơi X: ") && !seenNow("Người chơi O"));
     typeUtf8("  Trần Lâm");                               /* go tieng Viet nhu Unikey */
     check("Go ten co dau: hien 'Trần Lâm' trong o nhap", waitFor("Trần Lâm", 1500));
     backspace(); typeUtf8("n "); enter();                 /* Backspace xoa ca chu 'm'; khoang trang 2 dau bi cat */
     check("Dat ten moi 'Trần Lân' + hien doi thu 'Máy (Dễ)'", waitFor("Người chơi X: Trần Lân", 1500)
           && waitFor("Đối thủ       O: Máy (Dễ)", 1500));
+    check("Dau may: dat ten xong -> chon thoi gian", waitFor("THỜI GIAN", 3000));
+    down(1); enter();                                     /* 10 phut */
     check("Vao van: Máy (Dễ), 10 phut, co dong 'U: đi lại'", waitFor("Giờ mỗi bên: 10 phút", 3000) && onScreen("[O] Máy (Dễ)")
           && onScreen("Chế độ: đấu với máy - Dễ") && onScreen("U: đi lại (đã dùng 0 lần)") && onScreen("Còn lại: 10:00"));
     curR = curC = 0;
@@ -379,10 +398,10 @@ int main(int argc, char **argv) {
     /* ================= C. Dau voi may Kho, 15 phut ================= */
     logp("\n=== C. DAU VOI MAY KHO, 15 PHUT ===\n");
     lobbyPick(0); waitFor("VÁN MỚI", 2000); down(3); enter();
-    waitFor("THỜI GIAN", 2000); down(2); enter();
     check("Van moi: ten mac dinh lai la An (ten Trần Lân chi ap dung van truoc)",
-          waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000) && onScreen("Người chơi X (mặc định \"An\")"));
+          waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000) && onScreen("Người chơi X: "));
     esc();                                                /* Esc = giu ten mac dinh */
+    waitFor("THỜI GIAN", 3000); down(2); enter();         /* 15 phut */
     check("Vao van: Máy (Khó), 15 phut, Esc giu ten An", waitFor("Giờ mỗi bên: 15 phút", 4000) && waitFor("[X] An", 2000)
           && waitFor("[O] Máy (Khó)", 2000) && waitFor("Còn lại: 15:00", 2000));
     curR = curC = 0;
@@ -407,7 +426,7 @@ int main(int argc, char **argv) {
     one[6] = "0 0 0 0 0 1 0 0 0 0 0 0";
     writeFile("hetgio.caro", "CARO-SAVE 1\nsize 12\np1 An\np2 Bình\nwins 0 0\ndraws 0\nelapsed 0\ncursor 0 0\nmode 0\nclock 300 3000 300000\nboard\n", empty);
     writeFile("mayhetgio.caro", "CARO-SAVE 1\nsize 12\np1 An\np2 Máy (Khó)\nwins 0 0\ndraws 0\nelapsed 0\ncursor 6 5\nmode 3\nclock 300 300000 100\nboard\n", one);
-    lobbyPick(1);
+    lobbyPick(2);
     check("Tai van: danh sach co hetgio.caro, mayhetgio.caro, van1.caro",
           waitFor("TẢI VÁN", 2000) && onScreen("File đã lưu:") && onScreen("hetgio.caro") && onScreen("mayhetgio.caro")
           && onScreen("van1.caro"));
@@ -422,7 +441,7 @@ int main(int argc, char **argv) {
     key('n');
     check("Ve sanh cho sau khi het gio", waitLobby(3000));
 
-    lobbyPick(1); waitFor("TẢI VÁN", 2000);
+    lobbyPick(2); waitFor("TẢI VÁN", 2000);
     text("mayhetgio"); enter();
     check("May (O) con 0,1 giay -> may het gio, nguoi thang",
           waitFor("HẾT GIỜ! CHÚC MỪNG An ĐÃ THẮNG Máy (Khó)", 5000));
@@ -430,9 +449,60 @@ int main(int argc, char **argv) {
     waitFor("Về menu!", 3000);
     key('n'); waitLobby(3000);
 
+    /* ================= G. Cot truyen (cua so do hoa) ================= */
+    logp("\n=== G. COT TRUYEN (CUA SO DO HOA) ===\n");
+    lobbyPick(1);
+    check("Chon 'Cốt truyện' -> hoi ten nhan vat chinh truoc (mac dinh \"An\")", waitFor("ĐẶT TÊN NGƯỜI CHƠI", 2000)
+          && onScreen("Người chơi X: ") && onScreen("nhân vật chính trong cốt truyện") && !storyWindow());
+    typeUtf8("Minh Châu"); enter();
+    check("Ten nhan vat chinh 'Minh Châu' hien lai", waitFor("Người chơi X: Minh Châu", 1500));
+    HWND sw = NULL;
+    for (int t = 0; t < 50 && !sw; t++) { Sleep(100); sw = storyWindow(); }
+    check("Chon 'Cốt truyện' -> mo cua so do hoa", sw != NULL);
+    Sleep(300);
+    check("Cua so cot truyen hien, cua so console an", sw && IsWindowVisible(sw) && !IsWindowVisible(GetConsoleWindow()));
+    {
+        WCHAR t[100] = L"";
+        if (sw) GetWindowTextW(sw, t, 100);
+        check("Tieu de cua so 'Caro - Cốt truyện'", wcscmp(t, L"Caro - C\x1ED1t truy\x1EC7n") == 0);
+        RECT rc = { 0, 0, 0, 0 };
+        if (sw) GetClientRect(sw, &rc);
+        check("Vung ve dung ti le 1200 x 720", rc.right > 0 && abs((int)(rc.right * 720 - rc.bottom * 1200)) <= 1200 * 2);
+    }
+    /* man chon chuong -> loi thoai -> bo qua -> vao tran -> danh 1 nuoc -> bo tran -> dong cua so */
+    postKey(sw, VK_RETURN); Sleep(500);
+    postKey(sw, VK_ESCAPE); Sleep(300);
+    postKey(sw, VK_RETURN); Sleep(800);
+    postKey(sw, VK_RETURN); Sleep(1500);                  /* X vao giua giay vo, may danh lai */
+    postKey(sw, VK_ESCAPE); Sleep(300);
+    postKey(sw, VK_RETURN); Sleep(300);                   /* Enter o hop hoi = danh tiep */
+    check("Cua so van chay sau khi danh va huy hop bo tran", sw && IsWindow(sw));
+    postKey(sw, VK_ESCAPE); Sleep(300);
+    postKey(sw, 'Y'); Sleep(500);                         /* Y = bo tran -> ve man chon chuong */
+    postKey(sw, VK_ESCAPE);                               /* Esc o man chon chuong = dong cua so */
+    int closed = 0;
+    for (int t = 0; t < 40 && !closed; t++) { Sleep(100); closed = !IsWindow(sw); }
+    check("Esc o man chon chuong -> dong cua so cot truyen", closed);
+    check("Dong cua so cot truyen -> ve sanh cho", waitLobby(3000));
+    {
+        char buf[300];
+        readAll("caro_story.txt", buf, sizeof buf);
+        check("File tien trinh luu ten nhan vat chinh, bo tran khong mo khoa chuong",
+              strstr(buf, "name=Minh Châu\n") != NULL && strstr(buf, "cleared=0\n") != NULL);
+    }
+    lobbyPick(1);
+    check("Vao lai cot truyen: hoi ten, khong hien chu 'mặc định'", waitFor("Người chơi X: ", 2000) && !seenNow("mặc định \""));
+    esc();                                                /* giu ten */
+    sw = NULL;
+    for (int t = 0; t < 50 && !sw; t++) { Sleep(100); sw = storyWindow(); }
+    postKey(sw, VK_ESCAPE);
+    closed = 0;
+    for (int t = 0; t < 40 && !closed; t++) { Sleep(100); closed = !IsWindow(sw); }
+    check("Esc giu ten -> mo cua so cot truyen, Esc dong lai", sw != NULL && closed && waitLobby(3000));
+
     /* ================= E. Lich su, Cai dat, Thoat ================= */
     logp("\n=== E. LICH SU, CAI DAT, THOAT ===\n");
-    lobbyPick(2);
+    lobbyPick(3);
     check("Lich su: 3 van (1 thang thuong + 2 het gio)", waitFor("LỊCH SỬ ĐẤU", 2000) && onScreen("Tổng: 3 ván"));
     check("Lich su ghi ten co dau 'Máy (Khó)', 'Bình', ket qua 'X thắng' / 'O thắng'", onScreen("Máy (Khó)")
           && onScreen("Bình") && onScreen("X thắng") && onScreen("O thắng"));
@@ -450,7 +520,7 @@ int main(int argc, char **argv) {
     }
     dump("lich su");
     esc(); waitLobby(3000);
-    lobbyPick(3);
+    lobbyPick(4);
     check("Cai dat hien am thanh TẮT + ten An / Bình (dat ten khi thi dau khong doi Cai dat)", waitFor("CÀI ĐẶT", 2000)
           && onScreen("Âm thanh         : TẮT") && onScreen("Tên người chơi 1 : An") && onScreen("Tên người chơi 2 : Bình"));
     check("Cai dat co muc 'Ngôn ngữ : Tiếng Việt'", onScreen("Ngôn ngữ         : Tiếng Việt"));
@@ -467,7 +537,7 @@ int main(int argc, char **argv) {
 
     /* ================= F. Doi ngon ngu sang tieng Anh ================= */
     logp("\n=== F. NGON NGU: TIENG ANH ===\n");
-    lobbyPick(3); waitFor("CÀI ĐẶT", 2000);
+    lobbyPick(4); waitFor("CÀI ĐẶT", 2000);
     down(4); enter();                                     /* muc Ngon ngu: Enter -> English */
     check("Enter o muc Ngon ngu -> giao dien Cai dat doi ngay sang tieng Anh", waitFor("SETTINGS", 2000)
           && onScreen("Language         : English") && onScreen("Sound            : OFF")
@@ -495,11 +565,11 @@ int main(int argc, char **argv) {
     check("Menu NEW GAME tieng Anh", waitFor("NEW GAME", 2000) && onScreen("2 players") && onScreen("Play vs CPU - Easy")
           && onScreen("Play vs CPU - Medium") && onScreen("Play vs CPU - Hard") && onScreen("Back"));
     down(1); enter();
-    check("Menu TIME LIMIT tieng Anh", waitFor("TIME LIMIT", 2000) && onScreen("5 minutes per side")
-          && onScreen("15 minutes per side"));
-    enter();
-    check("Man hinh dat ten tieng Anh", waitFor("PLAYER NAMES", 2000) && onScreen("Player X (default \"An\")")
+    check("Man hinh dat ten tieng Anh", waitFor("PLAYER NAMES", 2000) && onScreen("Player X: ") && !seenNow("default \"")
           && onScreen("Up to 20 characters"));
+    enter();
+    check("Menu TIME LIMIT tieng Anh", waitFor("TIME LIMIT", 3000) && onScreen("5 minutes per side")
+          && onScreen("15 minutes per side"));
     enter();
     check("HUD tieng Anh, may ten 'CPU (Easy)'", waitFor("Time per side: 5 min", 3000) && onScreen("Turn: X (An)")
           && onScreen("[O] CPU (Easy)") && onScreen("Mode: vs CPU - Easy") && onScreen("Time left: 05:00")
@@ -513,12 +583,12 @@ int main(int argc, char **argv) {
     esc();
     check("Tieng Anh: hoi thoat ve menu", waitFor("Back to menu?  Y: save and leave", 1500));
     key('n'); waitLobby(3000);
-    lobbyPick(2);
+    lobbyPick(3);
     check("Lich su tieng Anh", waitFor("MATCH HISTORY", 2000) && onScreen("Total: 3 games") && onScreen("Player X")
           && onScreen("Result") && onScreen("X wins") && onScreen("O wins"));
     esc(); waitLobby(3000);
 
-    lobbyPick(4);                                         /* Thoat */
+    lobbyPick(5);                                         /* Thoat */
     DWORD w = WaitForSingleObject(pi.hProcess, 4000);
     DWORD code = 99; GetExitCodeProcess(pi.hProcess, &code);
     check("Thoat: chuong trinh thoat, ma 0", w == WAIT_OBJECT_0 && code == 0);
