@@ -9,6 +9,7 @@
 #include "storage.h"
 #include "sound.h"
 #include "control.h"
+#include "lang.h"
 
 int main(void) {
     SetConsoleTitleA("CARO");
@@ -16,6 +17,7 @@ int main(void) {
     fixConsole();                              /* co dinh kich thuoc cua so */
     resizeConsole(SCREEN_W, SCREEN_H);
     settingsLoad();                            /* doc am thanh + ten nguoi choi da luu */
+    langSet(settings.lang);                    /* ngon ngu da chon (Tieng Viet / English) */
     soundConfigure(settings.soundOn, settings.volume);
     resetSession();
     resetData();

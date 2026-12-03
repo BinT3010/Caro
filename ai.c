@@ -3,23 +3,24 @@
 #endif
 #include <stdlib.h>
 #include "ai.h"
+#include "lang.h"
 
 int aiLevel = AI_NONE;
 
 const char *aiName(int level) {
     switch (level) {
-        case AI_MEDIUM: return "May (Trung binh)";
-        case AI_HARD:   return "May (Kho)";
-        default:        return "May (De)";
+        case AI_MEDIUM: return tr(S_AI_MEDIUM);
+        case AI_HARD:   return tr(S_AI_HARD);
+        default:        return tr(S_AI_EASY);
     }
 }
 
 const char *aiModeText(int level) {
     switch (level) {
-        case AI_EASY:   return "Che do: dau voi may - De";
-        case AI_MEDIUM: return "Che do: dau voi may - Trung binh";
-        case AI_HARD:   return "Che do: dau voi may - Kho";
-        default:        return "Che do: 2 nguoi choi";
+        case AI_EASY:   return tr(S_AIMODE_EASY);
+        case AI_MEDIUM: return tr(S_AIMODE_MEDIUM);
+        case AI_HARD:   return tr(S_AIMODE_HARD);
+        default:        return tr(S_AIMODE_2P);
     }
 }
 

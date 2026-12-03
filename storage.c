@@ -8,6 +8,8 @@
 #include <time.h>
 #include "storage.h"
 #include "ai.h"
+#include "utf8.h"
+#include "lang.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -28,21 +30,41 @@ static int readLine(FILE *f, char *buf, int cap) {
     return 1;
 }
 
+/* Ten hop le (UTF-8, co the co dau): giu ky tu in duoc; bo ky tu dieu khien, '|' (dau phan
+ * cach trong file lich su), dau thanh roi (to hop), byte sai UTF-8; cat khoang trang hai dau;
+ * toi da NAME_CHARS ky tu. Ten rong -> "Người chơi". */
 void sanitizeName(char *dst, const char *src) {
     char tmp[NAME_LEN];
-    int n = 0;
-    for (; *src && n < NAME_LEN - 1; src++) {
-        unsigned char c = (unsigned char)*src;
-        if (c >= 32 && c < 127 && c != '|') tmp[n++] = (char)c;
+    size_t n = 0;
+    int chars = 0;
+    unsigned cp;
+    for (int k; chars < NAME_CHARS && (k = utf8Decode(src, &cp)) > 0; src += k) {
+        if (cp < 32 || cp == 127 || cp == '|' || cp == UTF8_BAD || (cp >= 0x80 && cp < 0xA0)
+            || (cp >= 0x300 && cp <= 0x36F) || cp > 0xFFFF)
+            continue;
+        if (chars == 0 && cp == ' ') continue;          /* cat khoang trang dau */
+        n += (size_t)utf8Encode(cp, tmp + n);
+        chars++;
     }
+    while (n > 0 && tmp[n - 1] == ' ') n--;             /* cat khoang trang cuoi */
     tmp[n] = '\0';
-    int a = 0;                              /* cat khoang trang hai dau */
-    while (tmp[a] == ' ') a++;
-    int b = n;
-    while (b > a && tmp[b - 1] == ' ') b--;
-    tmp[b] = '\0';
-    if (b - a <= 0) snprintf(dst, NAME_LEN, "Nguoi choi");
-    else snprintf(dst, NAME_LEN, "%s", tmp + a);
+    if (n == 0) snprintf(dst, NAME_LEN, "%s", tr(S_DEFAULT_PLAYER));
+    else snprintf(dst, NAME_LEN, "%s", tmp);
+}
+
+/* Dat ten cho nguoi choi idx (0 = X, 1 = O) trong van dau hien tai.
+ * - Bo trong / chi co khoang trang  -> giu ten cu (NAME_KEPT)
+ * - Trung ten nguoi con lai (khong phan biet hoa thuong) -> tu choi, giu ten cu (NAME_DUPLICATE)
+ * - Con lai: lam sach bang sanitizeName roi luu vao session (NAME_OK) */
+int setPlayerName(int idx, const char *typed) {
+    char clean[NAME_LEN];
+    const char *p = typed ? typed : "";
+    while (*p == ' ') p++;
+    if (*p == '\0') return NAME_KEPT;
+    sanitizeName(clean, p);
+    if (utf8EqualNoCase(clean, session.name[1 - idx])) return NAME_DUPLICATE;   /* "ÂN" == "ân" */
+    snprintf(session.name[idx], NAME_LEN, "%s", clean);
+    return NAME_OK;
 }
 
 /* So sanh khong phan biet hoa/thuong (Windows khong phan biet ten file). */
@@ -249,7 +271,7 @@ int historyLoad(void) {
     while (readLine(f, line, sizeof line)) {
         HistoryEntry e;
         memset(&e, 0, sizeof e);
-        if (sscanf(line, "%16[^|]|%d|%20[^|]|%20[^|]|%d|%d", e.when, &e.result,
+        if (sscanf(line, "%16[^|]|%d|%60[^|]|%60[^|]|%d|%d", e.when, &e.result,
                    e.name[0], e.name[1], &e.moves, &e.seconds) != 6)
             continue;                                   /* bo qua dong hong */
         if (e.result != RES_X_WIN && e.result != RES_O_WIN && e.result != RES_DRAW) continue;
@@ -287,6 +309,7 @@ void settingsLoad(void) {
         }
         else if (strcmp(key, "name1") == 0) sanitizeName(settings.name[0], val);
         else if (strcmp(key, "name2") == 0) sanitizeName(settings.name[1], val);
+        else if (strcmp(key, "lang") == 0) settings.lang = langFromCode(val);
     }
     fclose(f);
 }
@@ -294,7 +317,19 @@ void settingsLoad(void) {
 int settingsSave(void) {
     FILE *f = fopen(SETTINGS_FILE, "w");
     if (!f) return SAVE_ERR_IO;
-    fprintf(f, "sound=%d\nvolume=%d\nname1=%s\nname2=%s\n", settings.soundOn, settings.volume,
-            settings.name[0], settings.name[1]);
+    fprintf(f, "sound=%d\nvolume=%d\nname1=%s\nname2=%s\nlang=%s\n", settings.soundOn, settings.volume,
+            settings.name[0], settings.name[1], langCode(settings.lang));
     return fclose(f) == 0 ? SAVE_OK : SAVE_ERR_IO;
+}
+
+void settingsSetLanguage(int lang) {
+    int from = settings.lang;
+    int to = lang == LANG_EN ? LANG_EN : LANG_VI;
+    for (int k = 0; k < 2; k++) {
+        StrId def = k == 0 ? S_DEFAULT_PLAYER1 : S_DEFAULT_PLAYER2;
+        if (strcmp(settings.name[k], trIn(from, def)) == 0)
+            snprintf(settings.name[k], NAME_LEN, "%s", trIn(to, def));
+    }
+    settings.lang = to;
+    langSet(to);
 }

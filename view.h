@@ -20,7 +20,7 @@
 #define HUD_W 34                             /* chieu rong bang thong so (PANEL_X + HUD_W < SCREEN_W) */
 #define HELP_Y (TOP + 16)                    /* 4 dong huong dan phim trong bang thong so */
 #define HISTORY_ROWS 18                      /* so dong lich su moi trang */
-#define SETTINGS_ITEMS 6
+#define SETTINGS_ITEMS 7               /* am thanh, am luong, 2 ten, ngon ngu, nghe thu, quay lai */
 
 /* Danh sach file da luu: tieu de + SAVE_LIST_ROWS ten + 1 dong "con N file" */
 #define SAVE_LIST_ROWS 8
@@ -30,6 +30,10 @@
 #define GAME_LIST_Y (TOP + 15)
 
 /* ---- co ban ---- */
+/* Moi chu in ra man hinh phai di qua printText/printAt (UTF-8 -> WriteConsoleW) de
+ * tieng Viet co dau hien dung; KHONG dung printf truc tiep. */
+void printText(const char *utf8);
+void printAt(int x, int y, const char *utf8);
 void goToXY(int x, int y);
 void setColor(int textColor, int bgColor);
 void clearScreen(void);
@@ -57,7 +61,9 @@ void endMenuBorder(int row);
 void currPosHighlight(int mark);
 
 /* ---- menu & man hinh phu ---- */
-void drawMenu(const char *title, const char *const items[], int n, int sel);
+void drawLobbyScreen(void);           /* sanh cho: logo + the menu + the thanh tich (ve 1 lan; goi historyLoad truoc) */
+void drawLobbyMenu(const char *const items[], int n, int sel);   /* ve lai cac thanh chon cua sanh cho */
+void drawMenu(const char *title, const char *const items[], int n, int sel);   /* menu phu: Ván mới, Thời gian */
 void drawSettings(int sel);
 void drawHistory(int offset);
 void drawInputField(int x, int y, const char *label, const char *text);

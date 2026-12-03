@@ -1,6 +1,6 @@
 /* Kiem thu phan logic (model + storage + sound), KHONG can man hinh console.
  * Bien dich va chay tu thu muc du an:
- *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c -o test_logic.exe -lwinmm
+ *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c -o test_logic.exe -lwinmm
  *   test_logic.exe
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -12,6 +12,9 @@
 #include "storage.h"
 #include "sound.h"
 #include "ai.h"
+#include "utf8.h"
+#include "lang.h"
+#include "view.h"   /* chi lay hang so man hinh (SCREEN_W, HUD_W) */
 #include <stdlib.h>
 
 static int failed = 0, passed = 0;
@@ -136,16 +139,194 @@ static void testFileNames(void) {
 
     char d[NAME_LEN];
     sanitizeName(d, "  Lan|Anh  ");  CHECK(strcmp(d, "LanAnh") == 0);
-    sanitizeName(d, "   ");          CHECK(strcmp(d, "Nguoi choi") == 0);
+    sanitizeName(d, "   ");          CHECK(strcmp(d, "Người chơi") == 0);
     sanitizeName(d, "123456789012345678901234567890");
-    CHECK(strlen(d) == NAME_LEN - 1);
+    CHECK(strlen(d) == NAME_CHARS && utf8Width(d) == NAME_CHARS);
+    /* ten tieng Viet co dau: giu nguyen, cat theo KY TU (khong cat doi 1 chu) */
+    sanitizeName(d, "  Nguyễn Thị Ánh  ");  CHECK(strcmp(d, "Nguyễn Thị Ánh") == 0);
+    sanitizeName(d, "Đặng Thị Ngọc Ánh Dương Hồng");          /* 28 ky tu -> 20 */
+    CHECK(utf8Width(d) == NAME_CHARS && strcmp(d, "Đặng Thị Ngọc Ánh Dư") == 0);
+    sanitizeName(d, "ệệệệệệệệệệệệệệệệệệệệệệệệệ");            /* 25 chu 3 byte -> vua NAME_LEN */
+    CHECK(utf8Width(d) == NAME_CHARS && strlen(d) == NAME_LEN - 1);
+    sanitizeName(d, "A\xff\xc3" "B");                         /* byte sai UTF-8 bi bo */
+    CHECK(strcmp(d, "AB") == 0);
+    sanitizeName(d, "Le\xcc\x81");                            /* dau thanh roi (to hop) bi bo */
+    CHECK(strcmp(d, "Le") == 0);
+}
+
+static void testUtf8(void) {
+    printf("utf8 (tieng Viet co dau)\n");
+    char b[64];
+    CHECK(utf8Width("") == 0 && utf8Width("abc") == 3 && utf8Width("Việt Nam") == 8);
+    CHECK(utf8Width("ĐẶT TÊN NGƯỜI CHƠI") == 18);
+    utf8Fit(b, sizeof b, "Người chơi", 5, 0);  CHECK(strcmp(b, "Người") == 0);
+    utf8Fit(b, sizeof b, "Hòa", 6, 1);         CHECK(strcmp(b, "Hòa   ") == 0 && utf8Width(b) == 6);
+    utf8Fit(b, 4, "ệệ", 5, 0);                 CHECK(strcmp(b, "ệ") == 0);       /* het cho: khong cat doi chu */
+    strcpy(b, "Lân");  utf8PopLast(b);         CHECK(strcmp(b, "Lâ") == 0);
+    utf8PopLast(b); utf8PopLast(b); utf8PopLast(b); CHECK(b[0] == '\0');
+    CHECK(utf8EqualNoCase("ÂN", "ân") && utf8EqualNoCase("ĐỨC", "đức") && utf8EqualNoCase("Ơ Ư", "ơ ư"));
+    CHECK(!utf8EqualNoCase("An", "Ân") && !utf8EqualNoCase("An", "Anh"));
+    char e[4]; unsigned cp;
+    for (unsigned c = 1; c < 0x10000; c++) {                   /* ma hoa roi giai ma lai dung */
+        if (c >= 0xD800 && c <= 0xDFFF) continue;
+        int n = utf8Encode(c, e);
+        char z[5]; memcpy(z, e, (size_t)n); z[n] = '\0';
+        if (utf8Decode(z, &cp) != n || cp != c) { CHECK(0); break; }
+    }
+    CHECK(utf8Decode("\xc0\x80", &cp) == 1 && cp == UTF8_BAD);  /* ma hoa thua */
+}
+
+static void testPlayerNames(void) {
+    printf("setPlayerName\n");
+    resetSession();
+    snprintf(session.name[0], NAME_LEN, "Người chơi 1");
+    snprintf(session.name[1], NAME_LEN, "Người chơi 2");
+    CHECK(setPlayerName(0, "  Lan  ") == NAME_OK && strcmp(session.name[0], "Lan") == 0);
+    CHECK(setPlayerName(1, "Minh") == NAME_OK && strcmp(session.name[1], "Minh") == 0);
+    CHECK(setPlayerName(0, "") == NAME_KEPT && strcmp(session.name[0], "Lan") == 0);     /* bo trong */
+    CHECK(setPlayerName(0, "    ") == NAME_KEPT && strcmp(session.name[0], "Lan") == 0); /* chi khoang trang */
+    CHECK(setPlayerName(0, NULL) == NAME_KEPT && strcmp(session.name[0], "Lan") == 0);
+    CHECK(setPlayerName(1, "LAN") == NAME_DUPLICATE && strcmp(session.name[1], "Minh") == 0); /* trung, khac hoa thuong */
+    CHECK(setPlayerName(1, " lan ") == NAME_DUPLICATE && strcmp(session.name[1], "Minh") == 0);
+    CHECK(setPlayerName(0, "Lan") == NAME_OK);                                           /* tu doi lai ten minh thi duoc */
+    CHECK(setPlayerName(0, "A|B") == NAME_OK && strcmp(session.name[0], "AB") == 0);     /* ky tu '|' bi bo */
+    CHECK(setPlayerName(0, "123456789012345678901234567890") == NAME_OK
+          && utf8Width(session.name[0]) == NAME_CHARS);                                  /* cat 20 ky tu */
+    CHECK(setPlayerName(0, "Ân") == NAME_OK && setPlayerName(1, "ân") == NAME_DUPLICATE); /* trung, chu co dau */
+    CHECK(setPlayerName(1, "ÂN") == NAME_DUPLICATE && setPlayerName(1, "An") == NAME_OK); /* "An" khac "Ân" */
+    resetSession();                                                                      /* ten khong ro ri sang phien sau */
+    CHECK(strcmp(session.name[0], settings.name[0]) == 0 && strcmp(session.name[1], settings.name[1]) == 0);
+}
+
+/* Lich su + cai dat giu nguyen ten tieng Viet (ca ten 20 chu, moi chu 3 byte). */
+static void testHistorySettings(void) {
+    printf("lich su / cai dat voi ten co dau\n");
+    const char *longName = "ệệệệệệệệệệệệệệệệệệệệ";           /* 20 ky tu = 60 byte */
+    resetSession();
+    resetData();
+    snprintf(session.name[0], NAME_LEN, "%s", longName);
+    snprintf(session.name[1], NAME_LEN, "%s", aiName(AI_HARD));
+    rename(HISTORY_FILE, "__hist_backup.txt");
+    CHECK(historyAppend(RES_X_WIN) == SAVE_OK);
+    CHECK(historyLoad() == 1 && strcmp(history[0].name[0], longName) == 0
+          && strcmp(history[0].name[1], "Máy (Khó)") == 0);
+    remove(HISTORY_FILE);
+    rename("__hist_backup.txt", HISTORY_FILE);
+
+    Settings keep = settings;
+    rename(SETTINGS_FILE, "__cfg_backup.cfg");
+    snprintf(settings.name[0], NAME_LEN, "Trần Thị Lan");
+    snprintf(settings.name[1], NAME_LEN, "%s", longName);
+    CHECK(settingsSave() == SAVE_OK);
+    memset(settings.name, 0, sizeof settings.name);
+    settingsLoad();
+    CHECK(strcmp(settings.name[0], "Trần Thị Lan") == 0 && strcmp(settings.name[1], longName) == 0);
+    remove(SETTINGS_FILE);
+    rename("__cfg_backup.cfg", SETTINGS_FILE);
+    settings = keep;
+}
+
+/* Lay day cac ma dinh dang (%d, %02d, %s, %%...) cua 1 cau, de so 2 ban dich. */
+static void formatSpecs(const char *s, char *out, size_t cap) {
+    size_t n = 0;
+    for (; *s && n + 1 < cap; s++) {
+        if (*s != '%') continue;
+        s++;
+        while (*s && strchr("0123456789.-+ #", *s)) out[n < cap - 1 ? n++ : n] = *s++;
+        if (*s) out[n < cap - 1 ? n++ : n] = *s;
+        out[n < cap - 1 ? n++ : n] = '|';
+        if (!*s) break;
+    }
+    out[n] = '\0';
+}
+
+static void testLang(void) {
+    printf("ngon ngu (Tieng Viet / English)\n");
+    int missing = 0, badFormat = 0, tooWide = 0;
+    for (int id = 0; id < S_COUNT; id++) {
+        const char *vi = trIn(LANG_VI, (StrId)id), *en = trIn(LANG_EN, (StrId)id);
+        if (vi[0] == '\0' || en[0] == '\0') { missing++; printf("    thieu ban dich: ma %d\n", id); }
+        char fv[64], fe[64];
+        formatSpecs(vi, fv, sizeof fv);
+        formatSpecs(en, fe, sizeof fe);
+        if (strcmp(fv, fe) != 0) { badFormat++; printf("    %%d/%%s khac nhau: ma %d (%s / %s)\n", id, fv, fe); }
+        /* moi cau phai vua dong thong bao (SCREEN_W - 1 o) */
+        if (utf8Width(vi) > SCREEN_W - 1 || utf8Width(en) > SCREEN_W - 1) { tooWide++; printf("    qua dai: ma %d\n", id); }
+    }
+    CHECK(missing == 0);
+    CHECK(badFormat == 0);
+    CHECK(tooWide == 0);
+    /* cac dong trong bang thong so phai vua HUD_W o (khi da dien so / ten dai nhat) */
+    static const StrId hud[] = { S_HUD_KEYS_MOVE, S_HUD_KEYS_ENTER, S_HUD_KEYS_SAVE, S_HUD_KEYS_ESC,
+                                 S_AIMODE_EASY, S_AIMODE_MEDIUM, S_AIMODE_HARD, S_AIMODE_2P };
+    int hudOk = 1;
+    for (int l = 0; l < LANG_COUNT; l++) {
+        for (size_t k = 0; k < sizeof hud / sizeof hud[0]; k++)
+            if (utf8Width(trIn(l, hud[k])) > HUD_W) { hudOk = 0; printf("    HUD qua rong: ngon ngu %d ma %d\n", l, (int)hud[k]); }
+        char b[160];
+        snprintf(b, sizeof b, trIn(l, S_HUD_TOTAL_TIME), 99, 59);           if (utf8Width(b) > HUD_W) hudOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_HUD_TIME_LEFT), 15, 0, "  <");      if (utf8Width(b) > HUD_W) hudOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_HUD_LIMIT), 15);                    if (utf8Width(b) > HUD_W) hudOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_HUD_WINLOSS), 99, 99);              if (utf8Width(b) > HUD_W) hudOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_HUD_DRAWS), 99, 999);               if (utf8Width(b) > HUD_W) hudOk = 0;
+        snprintf(b, sizeof b, trIn(l, S_HUD_UNDO), 999);                    if (utf8Width(b) > HUD_W) hudOk = 0;
+        /* menu: muc dai nhat phai vua khung 32 o (2 o le trai) */
+        if (utf8Width(trIn(l, S_MODE_AI_MEDIUM)) > 30 || utf8Width(trIn(l, S_TIME_15)) > 30) hudOk = 0;
+        /* menu cuoi van: o rong 17, chu bat dau o cot thu 3 */
+        if (utf8Width(trIn(l, S_END_REPLAY)) > 14 || utf8Width(trIn(l, S_END_MENU)) > 14) hudOk = 0;
+    }
+    CHECK(hudOk);
+
+    CHECK(strcmp(langCode(LANG_VI), "vi") == 0 && strcmp(langCode(LANG_EN), "en") == 0);
+    CHECK(langFromCode("en") == LANG_EN && langFromCode("vi") == LANG_VI);
+    CHECK(langFromCode("fr") == LANG_VI && langFromCode("") == LANG_VI && langFromCode(NULL) == LANG_VI);
+
+    langSet(LANG_EN);
+    CHECK(langGet() == LANG_EN && strcmp(tr(S_MENU_NEW), "New Game") == 0);
+    CHECK(strcmp(aiName(AI_HARD), "CPU (Hard)") == 0 && strcmp(aiModeText(AI_NONE), "Mode: 2 players") == 0);
+    char d[NAME_LEN];
+    sanitizeName(d, "   ");  CHECK(strcmp(d, "Player") == 0);                /* ten rong theo ngon ngu */
+    langSet(99);             CHECK(langGet() == LANG_VI);                     /* gia tri la -> Tieng Viet */
+    CHECK(strcmp(aiName(AI_HARD), "Máy (Khó)") == 0);
+
+    /* ngon ngu duoc luu vao file cai dat va doc lai */
+    Settings keep = settings;
+    rename(SETTINGS_FILE, "__cfg_backup.cfg");
+    settings.lang = LANG_EN;
+    CHECK(settingsSave() == SAVE_OK);
+    settings.lang = LANG_VI;
+    settingsLoad();
+    CHECK(settings.lang == LANG_EN);
+    FILE *f = fopen(SETTINGS_FILE, "w");                 /* file cu (chua co dong lang) -> Tieng Viet */
+    fputs("sound=1\nvolume=60\nname1=A\nname2=B\n", f);
+    fclose(f);
+    settings.lang = LANG_VI;
+    settingsLoad();
+    CHECK(settings.lang == LANG_VI);
+    remove(SETTINGS_FILE);
+    rename("__cfg_backup.cfg", SETTINGS_FILE);
+
+    /* doi ngon ngu: ten mac dinh doi theo, ten tu dat giu nguyen */
+    settings.lang = LANG_VI;
+    snprintf(settings.name[0], NAME_LEN, "Người chơi 1");
+    snprintf(settings.name[1], NAME_LEN, "Bình");
+    settingsSetLanguage(LANG_EN);
+    CHECK(langGet() == LANG_EN && settings.lang == LANG_EN);
+    CHECK(strcmp(settings.name[0], "Player 1") == 0 && strcmp(settings.name[1], "Bình") == 0);
+    snprintf(settings.name[1], NAME_LEN, "Player 2");
+    settingsSetLanguage(LANG_VI);
+    CHECK(strcmp(settings.name[0], "Người chơi 1") == 0 && strcmp(settings.name[1], "Người chơi 2") == 0);
+    settingsSetLanguage(LANG_VI);                                         /* dat lai cung ngon ngu: khong doi gi */
+    CHECK(strcmp(settings.name[0], "Người chơi 1") == 0 && langGet() == LANG_VI);
+    settings = keep;
+    langSet(LANG_VI);
 }
 
 static void testSaveLoad(void) {
     printf("saveGame / loadGame\n");
     const char *file = "__test_tmp.caro";
     resetSession();
-    strcpy(session.name[0], "Nguoi X co dau cach");
+    strcpy(session.name[0], "Nguyễn Văn Đức");
     strcpy(session.name[1], "O");
     session.wins[0] = 3; session.draws = 2;
     resetData();
@@ -158,7 +339,7 @@ static void testSaveLoad(void) {
     resetSession();
     resetData();
     CHECK(loadGame(file) == SAVE_OK);
-    CHECK(strcmp(session.name[0], "Nguoi X co dau cach") == 0 && strcmp(session.name[1], "O") == 0);
+    CHECK(strcmp(session.name[0], "Nguyễn Văn Đức") == 0 && strcmp(session.name[1], "O") == 0);   /* ten co dau qua file */
     CHECK(session.wins[0] == 3 && session.draws == 2 && session.games == 5);
     CHECK(chessBoard[3][4].mark == -1 && chessBoard[4][4].mark == 1 && totalMoves == 3);
     CHECK(turn == -1 && currX == 7 && currY == 8 && clockElapsed() == 125);
@@ -459,6 +640,10 @@ int main(void) {
     testWinLines();
     testLoadState();
     testFileNames();
+    testPlayerNames();
+    testUtf8();
+    testHistorySettings();
+    testLang();
     testSaveLoad();
     testSound();
     testAI();
