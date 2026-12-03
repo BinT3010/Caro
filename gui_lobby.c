@@ -40,12 +40,12 @@
 /* bo cuc (toa do pixel ao) */
 #define PANEL_W 140
 #define PANEL_X ((VW - PANEL_W) / 2)  /* bang menu giua, ngay duoi chu CARO */
-#define PANEL_Y 104
+#define PANEL_Y 106
 #define ITEM_Y0 (PANEL_Y + labHalf + 2)
 #define ITEM_H itemH                 /* chieu cao thanh chon = chu cao nhat + le tren duoi (do tu font) */
 #define ITEM_STEP (itemH + 4)
 #define TITLE_CX (VW / 2)            /* chu CARO giua cua so */
-#define TITLE_Y 48                   /* phia tren chua cho con rong nam tren chu "RO" */
+#define TITLE_Y 47                   /* phia tren chua cho con rong nam tren chu "RO" */
 #define TCELL 3                      /* chu CARO: moi o cua mau chu = TCELL x TCELL diem */
 
 static HWND hwnd;
@@ -855,7 +855,7 @@ static void drawFrame(void) {
         const char *sub = tr(S_LOBBY_SUBTITLE);
         int sw = textWidth(sub, fSmall), cx = TITLE_CX;
         if (cx + sw / 2 > VW - 6) cx = VW - 6 - sw / 2;
-        ptextC(cx, TITLE_Y + titleH + 4, sub, fSmall, RGBX(255, 226, 170), RGBX(14, 8, 10), 1);
+        ptextC(cx, TITLE_Y + titleH + 1, sub, fSmall, RGBX(255, 226, 170), RGBX(14, 8, 10), 1);   /* sat chu CARO, chua cho nhan SANH CHO */
     }
     drawMenu();
     /* trang thai goc duoi trai, huong dan goc duoi phai (2 ben bang menu) */
