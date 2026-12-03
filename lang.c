@@ -113,6 +113,16 @@ static const char *const VI[S_COUNT] = {
     [S_DEFAULT_PLAYER] = "Người chơi",
     [S_DEFAULT_PLAYER1] = "Người chơi 1",
     [S_DEFAULT_PLAYER2] = "Người chơi 2",
+
+    [S_LOBBY_TITLE] = "SẢNH CHỜ",
+    [S_LOBBY_TAGLINE] = "C A R O  •  Nối 5 quân liên tiếp để chiến thắng",
+    [S_LOBBY_RECORD] = "THÀNH TÍCH",
+    [S_LOBBY_TOTAL] = "Tổng số ván đã đấu: %d",
+    [S_LOBBY_SCORE] = "X thắng %d  O thắng %d  Hòa %d",
+    [S_LOBBY_LAST] = "Gần nhất: %s  %s",
+    [S_LOBBY_EMPTY] = "Chưa có ván nào, vào chơi thôi!",
+    [S_LOBBY_SOUND] = "Âm thanh: %s",
+    [S_LOBBY_LANG] = "Ngôn ngữ: %s",
 };
 
 static const char *const EN[S_COUNT] = {
@@ -225,6 +235,16 @@ static const char *const EN[S_COUNT] = {
     [S_DEFAULT_PLAYER] = "Player",
     [S_DEFAULT_PLAYER1] = "Player 1",
     [S_DEFAULT_PLAYER2] = "Player 2",
+
+    [S_LOBBY_TITLE] = "LOBBY",
+    [S_LOBBY_TAGLINE] = "C A R O  •  Connect five in a row to win",
+    [S_LOBBY_RECORD] = "RECORD",
+    [S_LOBBY_TOTAL] = "Total games played: %d",
+    [S_LOBBY_SCORE] = "X wins %d  O wins %d  Draws %d",
+    [S_LOBBY_LAST] = "Latest: %s  %s",
+    [S_LOBBY_EMPTY] = "No games yet, let's play!",
+    [S_LOBBY_SOUND] = "Sound: %s",
+    [S_LOBBY_LANG] = "Language: %s",
 };
 
 static int current = LANG_VI;

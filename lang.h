@@ -81,6 +81,16 @@ typedef enum {
     S_NAME_DUPLICATE,
     S_DEFAULT_PLAYER,       /* ten khi bo trong hoan toan */
     S_DEFAULT_PLAYER1, S_DEFAULT_PLAYER2,
+    /* ---- sanh cho (man hinh chinh) ---- */
+    S_LOBBY_TITLE,          /* tieu de the menu */
+    S_LOBBY_TAGLINE,        /* dong gioi thieu duoi logo (phai chua "C A R O") */
+    S_LOBBY_RECORD,         /* tieu de the thanh tich */
+    S_LOBBY_TOTAL,          /* %d */
+    S_LOBBY_SCORE,          /* %d %d %d: X thang, O thang, hoa */
+    S_LOBBY_LAST,           /* %s %s: thoi diem, ket qua */
+    S_LOBBY_EMPTY,          /* chua co van nao */
+    S_LOBBY_SOUND,          /* %s */
+    S_LOBBY_LANG,           /* %s */
     S_COUNT
 } StrId;
 

@@ -61,7 +61,9 @@ void endMenuBorder(int row);
 void currPosHighlight(int mark);
 
 /* ---- menu & man hinh phu ---- */
-void drawMenu(const char *title, const char *const items[], int n, int sel);
+void drawLobbyScreen(void);           /* sanh cho: logo + the menu + the thanh tich (ve 1 lan; goi historyLoad truoc) */
+void drawLobbyMenu(const char *const items[], int n, int sel);   /* ve lai cac thanh chon cua sanh cho */
+void drawMenu(const char *title, const char *const items[], int n, int sel);   /* menu phu: Ván mới, Thời gian */
 void drawSettings(int sel);
 void drawHistory(int offset);
 void drawInputField(int x, int y, const char *label, const char *text);
