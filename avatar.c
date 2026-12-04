@@ -1315,8 +1315,9 @@ static HBITMAP renderPixel(int who, int mode) {
  * ve chan dung bang code nhu cu (renderPixel). */
 #define SPR_FILE L"assets\\nhan-vat.png"
 #define SPR_COLS 5
-#define SPR_W 153
-#define SPR_H 145
+#define SPR_K 2                       /* tam anh da phong 2 lan + lam net (toa do thiet ke goc x SPR_K) */
+#define SPR_W (153 * SPR_K)
+#define SPR_H (145 * SPR_K)
 static struct { unsigned *px; int w, h, tried; } spr;
 
 typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
@@ -1394,7 +1395,7 @@ static HBITMAP spriteBitmap(int who, int mode) {
     if (!hb) return NULL;
     unsigned *d = (unsigned *)bits;
     int sx = (who % SPR_COLS) * SPR_W, sy = (who / SPR_COLS) * SPR_H;
-    unsigned bg = spr.px[(size_t)(sy + 6) * spr.w + sx + 6] & 0xFFFFFF;   /* mau nen o */
+    unsigned bg = spr.px[(size_t)(sy + 12) * spr.w + sx + 12] & 0xFFFFFF;  /* mau nen o */
     for (int y = 0; y < SPR_H; y++)
         for (int x = 0; x < SPR_W; x++) {
             unsigned c = spr.px[(size_t)(sy + y) * spr.w + sx + x] & 0xFFFFFF;
@@ -1411,13 +1412,16 @@ static HBITMAP spriteBitmap(int who, int mode) {
             d[y * SPR_W + x] = c;
         }
     if (mode == AV_SAD && who == CH_PRINCESS) {                           /* bi giam: rom le, mieng meu xuong */
-        unsigned skin = d[62 * SPR_W + 76], tear = 0x8CD2FA, dark = 0x5A2832;
-        for (int x = 69; x <= 83; x++) for (int y = 64; y <= 71; y++) d[y * SPR_W + x] = skin;   /* xoa mieng cuoi */
-        d[68 * SPR_W + 72] = dark; d[67 * SPR_W + 73] = dark;            /* mieng meu: 2 khoe xuong */
-        for (int x = 74; x <= 77; x++) d[66 * SPR_W + x] = dark;
-        d[67 * SPR_W + 78] = dark; d[68 * SPR_W + 79] = dark;
-        for (int y = 61; y <= 67; y++) { d[y * SPR_W + 66] = tear; d[y * SPR_W + 67] = tear; }   /* giot nuoc mat */
-        d[68 * SPR_W + 66] = 0xFFFFFF;
+        /* toa do theo o goc 153 x 145; moi diem goc = SPR_K x SPR_K diem */
+        #define SP_(X, Y, C) for (int j_ = 0; j_ < SPR_K; j_++) for (int i_ = 0; i_ < SPR_K; i_++)                                  d[((Y) * SPR_K + j_) * SPR_W + (X) * SPR_K + i_] = (C)
+        unsigned skin = d[(62 * SPR_K) * SPR_W + 76 * SPR_K], tear = 0x8CD2FA, dark = 0x5A2832;
+        for (int x = 69; x <= 83; x++) for (int y = 64; y <= 71; y++) { SP_(x, y, skin); }   /* xoa mieng cuoi */
+        SP_(72, 68, dark); SP_(73, 67, dark);                             /* mieng meu: 2 khoe xuong */
+        for (int x = 74; x <= 77; x++) { SP_(x, 66, dark); }
+        SP_(78, 67, dark); SP_(79, 68, dark);
+        for (int y = 61; y <= 67; y++) { SP_(66, y, tear); SP_(67, y, tear); }   /* giot nuoc mat */
+        SP_(66, 68, 0xFFFFFF);
+        #undef SP_
     }
     return hb;
 }
