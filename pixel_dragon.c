@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <stdio.h>
 #include "pixel_dragon.h"
 
 #define PD_SS 4                       /* ve vector gap 4 lan moi diem pixel */
@@ -153,11 +154,10 @@ static void xfScale(double px, double py, double sx, double sy) {
 }
 #define HEAD_PIVOT_X 110                     /* goc co (xoay dau + co khi gac dau ngu) */
 #define HEAD_PIVOT_Y 150
-/* Luc ngu (rise = 0): dau nam NGANG tren mep tren chu "RO" (mep tren chu = y 182): cam ty len dinh chu,
- * mom o chu R, gay o chu O, chu R-O lo nguyen ben duoi; dau to hon chut cho trai het "RO". Ngoi day: tu the goc. */
-#define SLEEP_DX 65.0                    /* dua mom tu x ~ 0 sang chu R */
-#define SLEEP_DY 86.0                    /* day ham (ngam mieng, y ~ 96) xuong dung mep tren chu */
-#define SLEEP_SCALE 1.15
+/* Luc ngu (rise = 0): dau nam NGANG tren mep tren chu (mep tren chu = y 182), cam ty len dinh chu R; co VAN DAI,
+ * nam ruoi tu nguc ra toi gay (khong rut co); chu lo nguyen ben duoi. Ngoi day (rise = 1): tu the goc. */
+static double SLEEP_DX = -20.0, SLEEP_DY = 84.0, SLEEP_SCALE = 1.1;   /* dau: dich + phong */
+static double NECK_ROT = -72.0, NECK_SX = 1.0, NECK_SY = 1.18;        /* co: nam ruoi ra phia truoc, dai hon chut */
 static void headTransform(void) {
     double k = 1 - P->rise;
     XFORM t = { 1, 0, 0, 1, (FLOAT)(SLEEP_DX * k), (FLOAT)(SLEEP_DY * k) };
@@ -166,7 +166,8 @@ static void headTransform(void) {
 }
 static void neckTransform(void) {
     double k = 1 - P->rise;
-    xfScale(HEAD_PIVOT_X, HEAD_PIVOT_Y, 1 - 0.9 * k, 1 - 0.95 * k);  /* co rut han vao vai (dau ty duoi nguc) */
+    xfRotate(HEAD_PIVOT_X, HEAD_PIVOT_Y, NECK_ROT * k);
+    xfScale(HEAD_PIVOT_X, HEAD_PIVOT_Y, 1 + (NECK_SX - 1) * k, 1 + (NECK_SY - 1) * k);
 }
 static void wingFold(double px, double py) { xfScale(px, py, 0.55 + 0.45 * P->wing, 0.22 + 0.78 * P->wing); }
 
@@ -271,7 +272,7 @@ static void dragonVector(int bladeY) {
 
     }                                              /* het nhom than (phan 1) */
     /* ---- co cong chu S, vay bung kem phia truoc ---- */
-    if (DRAW_HEAD && P->rise > 0.15) {           /* ngu say: dau nam ty duoi nguc, khong thay co */
+    if (DRAW_HEAD) {                             /* co luon ve (khong rut co khi ngu) */
     SaveDC(dc);
     neckTransform();
     POINT neck[] = { { 104, 158 },
@@ -467,6 +468,9 @@ unsigned *pixelDragonRenderPose(double kv, int bladeY, const DragonPose *pose, i
 }
 
 unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, int layer, int *w, int *h, int *ox, int *oy) {
+#ifdef PD_TUNE                                   /* chi de ve thu: chinh tu the ngu qua bien moi truong */
+    { const char *e = getenv("PD_TUNE"); if (e) sscanf(e, "%lf,%lf,%lf,%lf,%lf,%lf", &SLEEP_DX, &SLEEP_DY, &SLEEP_SCALE, &NECK_ROT, &NECK_SX, &NECK_SY); }
+#endif
     P = pose;
     LAYER = layer;
     int W = (int)ceil((PD_X1 - PD_X0) * kv), H = (int)ceil((PD_Y1 - PD_Y0) * kv);
