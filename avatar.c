@@ -83,6 +83,46 @@ static void ell(int l, int t, int r, int b, COLORREF fill, COLORREF line, int lw
 
 static void circ(int cx, int cy, int r, COLORREF fill) { ell(cx - r, cy - r, cx + r, cy + r, fill, fill, 0); }
 
+/* Dung lai duong bao cua 1 hinh: kind 0 = da giac, 1 = Bezier (n = 1 + 3k), 2 = ellipse (p[0] = trai-tren, p[1] = phai-duoi). */
+static void shapePath(const POINT *p, int n, int kind) {
+    BeginPath(g);
+    if (kind == 2) Ellipse(g, p[0].x, p[0].y, p[1].x, p[1].y);
+    else if (kind == 1) { MoveToEx(g, p[0].x, p[0].y, NULL); PolyBezierTo(g, p + 1, (DWORD)(n - 1)); CloseFigure(g); }
+    else Polygon(g, p, n);
+    EndPath(g);
+}
+
+/* To hinh bang gradient doc (top o y0 -> bot o y1), roi ve vien - tao khoi / anh sang thay vi mau phang. */
+static void gradShape(const POINT *p, int n, int kind, COLORREF top, COLORREF bot, int y0, int y1, COLORREF line, int lw) {
+    if (y1 <= y0) y1 = y0 + 1;
+    SaveDC(g);
+    shapePath(p, n, kind);
+    SelectClipPath(g, RGN_COPY);
+    HGDIOBJ op = SelectObject(g, GetStockObject(NULL_PEN));
+    HGDIOBJ ob = SelectObject(g, GetStockObject(DC_BRUSH));
+    for (int y = y0 - 4; y < y1 + 4; y += 2) {
+        double t = (y - y0) / (double)(y1 - y0);
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        SetDCBrushColor(g, M(mixc(top, bot, t)));
+        Rectangle(g, -40, y, AV_UW + 40, y + 3);
+    }
+    SelectObject(g, ob);
+    SelectObject(g, op);
+    RestoreDC(g, -1);
+    if (lw > 0) { shapePath(p, n, kind); endShape(line, line, lw, 0); }
+}
+
+static void bboxY(const POINT *p, int n, int *y0, int *y1) {
+    *y0 = 10000; *y1 = -10000;
+    for (int i = 0; i < n; i++) { if (p[i].y < *y0) *y0 = p[i].y; if (p[i].y > *y1) *y1 = p[i].y; }
+}
+
+static void gradEll(int l, int t, int r, int b, COLORREF top, COLORREF bot, COLORREF line, int lw) {
+    POINT q[2] = { { l, t }, { r, b } };
+    gradShape(q, 2, 2, top, bot, t, b, line, lw);
+}
+
 /* Net Bezier ho (khong kin). */
 static void curve(const POINT *p, int n, COLORREF c, int lw) {
     BeginPath(g);
@@ -222,7 +262,14 @@ static void card(void) {
         SelectObject(g, ob);
         SelectObject(g, op);
     }
-    if (gMode == AV_NORMAL) {                   /* vong tron trang tri (phan dien: vang hao quang do/tim) */
+    if (gMode != AV_DIM && gMode != AV_SHADOW)  /* quang sang mem sau dau */
+        for (int k = 6; k >= 1; k--) {
+            int r = 30 + k * 14;
+            COLORREF gc = mixc(mixc(top, bot, 0.35), L_->eyes == EY_EVIL ? lighter(L_->card, 0.15) : RGB(255, 255, 255),
+                               0.05 * (7 - k));
+            ell(100 - r, 96 - r, 100 + r, 96 + r, gc, gc, 0);
+        }
+    if (gMode == AV_NORMAL || gMode == AV_SAD) {   /* vong tron trang tri (phan dien: vang hao quang do/tim) */
         COLORREF ring = L_->eyes == EY_EVIL ? lighter(L_->card, 0.25) : lighter(L_->card, 0.7);
         BeginPath(g); Ellipse(g, 20, 10, 180, 170); EndPath(g);
         HPEN pen = CreatePen(PS_SOLID, 6, ring);
@@ -288,16 +335,24 @@ static void behind(void) {
     }
 }
 
+/* Than ao: sang o vai, toi dan xuong duoi; giap kim loai co anh sang manh hon. */
+static void bodyBase(const POINT *body, COLORREF c, COLORREF o) {
+    int metal = L_->outfit == OF_ARMOR || L_->outfit == OF_KNIGHT;
+    gradShape(body, 10, 1, lighter(c, metal ? 0.5 : 0.2), darker(c, metal ? 0.4 : 0.25), 180, 244, o, LW);
+}
+
 static void neckAndBody(void) {
     COLORREF s = L_->skin;
     POINT neck[4] = { { 84, 150 }, { 116, 150 }, { 118, 196 }, { 82, 196 } };
     poly(neck, 4, darker(s, 0.08), EDGE(s), LW);
+    POINT nsh[4] = { { 84, 150 }, { 116, 150 }, { 117, 176 }, { 83, 170 } };   /* bong cam do xuong co */
+    poly(nsh, 4, darker(s, 0.22), darker(s, 0.22), 0);
     COLORREF c = L_->cloth, c2 = L_->cloth2, o = EDGE(c);
     POINT body[] = { { 8, 244 }, { 8, 206 }, { 40, 186 }, { 80, 182 }, { 100, 181 }, { 100, 181 }, { 120, 182 },
                      { 160, 186 }, { 192, 206 }, { 192, 244 } };
     switch (L_->outfit) {
         case OF_SCHOOL: case OF_SHIRT: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT vl[3] = { { 78, 182 }, { 100, 216 }, { 92, 186 } };     /* co ao */
             POINT vr[3] = { { 122, 182 }, { 100, 216 }, { 108, 186 } };
             POINT skinV[3] = { { 84, 182 }, { 116, 182 }, { 100, 208 } };
@@ -318,7 +373,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_JACKET: case OF_TRACK: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT col[4] = { { 82, 182 }, { 118, 182 }, { 112, 200 }, { 88, 200 } };
             poly(col, 4, c2, EDGE(c2), 2);
             seg(100, 200, 100, 244, c2, 5);                      /* khoa keo */
@@ -332,7 +387,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_BABA: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT col[4] = { { 80, 182 }, { 120, 182 }, { 112, 196 }, { 88, 196 } };
             poly(col, 4, c2, EDGE(c2), 2);
             seg(100, 196, 100, 244, c2, 3);
@@ -340,7 +395,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_AODAI: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT col[4] = { { 86, 168 }, { 114, 168 }, { 116, 186 }, { 84, 186 } };   /* co cao ao dai */
             poly(col, 4, c, o, LW);
             POINT flap[4] = { { 100, 186 }, { 140, 196 }, { 128, 244 }, { 100, 244 } };
@@ -349,7 +404,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_JERSEY: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT col[] = { { 78, 182 }, { 100, 206 }, { 122, 182 } };
             curve(col, 3 + 1 - 1, c2, 0);
             POINT vn[6] = { { 80, 182 }, { 120, 182 }, { 114, 188 }, { 100, 204 }, { 86, 188 }, { 80, 182 } };
@@ -375,7 +430,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_COAT: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT l[3] = { { 70, 186 }, { 100, 244 }, { 96, 186 } };
             POINT r[3] = { { 130, 186 }, { 100, 244 }, { 104, 186 } };
             poly(l, 3, c2, o, 2);
@@ -383,7 +438,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_SAILOR: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT col[6] = { { 64, 186 }, { 136, 186 }, { 150, 206 }, { 100, 226 }, { 50, 206 }, { 64, 186 } };
             poly(col, 6, c2, EDGE(c2), 2);
             POINT skinV[3] = { { 84, 184 }, { 116, 184 }, { 100, 212 } };
@@ -396,7 +451,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_SUIT: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT shirt[3] = { { 82, 182 }, { 118, 182 }, { 100, 236 } };
             poly(shirt, 3, c2, EDGE(c2), 2);
             POINT l[3] = { { 74, 184 }, { 100, 236 }, { 90, 184 } };
@@ -411,7 +466,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_GI: {
-            blob(body, 10, c, darker(c, 0.3), LW);
+            bodyBase(body, c, darker(c, 0.3));
             POINT l[4] = { { 74, 184 }, { 86, 184 }, { 116, 244 }, { 104, 244 } };
             POINT r[4] = { { 126, 184 }, { 114, 184 }, { 92, 230 }, { 82, 226 } };
             poly(r, 4, c2, EDGE(c2), 2);
@@ -429,15 +484,21 @@ static void neckAndBody(void) {
             break;
         }
         case OF_ARMOR: {                                          /* giap tam: ngoc nguc, ho vai, co giap */
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT plate[] = { { 62, 196 }, { 138, 196 }, { 146, 244 }, { 54, 244 } };
             poly(plate, 4, lighter(c, 0.12), o, 2);
             seg(100, 198, 100, 244, darker(c, 0.25), 3);             /* song giua */
             seg(70, 206, 84, 240, lighter(c, 0.45), 3);              /* anh kim loai */
             POINT gor[4] = { { 78, 176 }, { 122, 176 }, { 126, 196 }, { 74, 196 } };
             poly(gor, 4, darker(c, 0.15), o, LW);
-            ell(2, 180, 66, 226, lighter(c, 0.06), o, LW);            /* ho vai */
-            ell(134, 180, 198, 226, lighter(c, 0.06), o, LW);
+            gradEll(2, 180, 66, 226, lighter(c, 0.55), darker(c, 0.35), o, LW);   /* ho vai kim loai */
+            gradEll(134, 180, 198, 226, lighter(c, 0.55), darker(c, 0.35), o, LW);
+            for (int side = 0; side < 2; side++) {            /* dai vien kep + dinh tan tren ho vai */
+                int x0 = side ? 140 : 8, x1 = side ? 192 : 60;
+                seg(x0, 212, x1, 212, darker(c, 0.35), 3);
+                seg(x0, 215, x1, 215, lighter(c, 0.6), 1);
+                for (int k = 0; k < 3; k++) circ(x0 + 10 + k * 16, 220, 2, lighter(c, 0.7));
+            }
             seg(10, 204, 58, 204, darker(c, 0.2), 2);
             seg(142, 204, 190, 204, darker(c, 0.2), 2);
             for (int k = 0; k < 3; k++) { circ(20 + k * 16, 194, 3, lighter(c, 0.5)); circ(148 + k * 16, 194, 3, lighter(c, 0.5)); }
@@ -448,12 +509,13 @@ static void neckAndBody(void) {
         }
         case OF_KNIGHT: {                                         /* hiep si: giap thep + ao khoac xanh huy hieu Ngu Tinh */
             COLORREF gold = RGB(250, 204, 21), tab = c2;
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT gor[4] = { { 76, 174 }, { 124, 174 }, { 128, 196 }, { 72, 196 } };      /* co giap */
-            poly(gor, 4, lighter(c, 0.1), o, LW);
+            gradShape(gor, 4, 0, lighter(c, 0.6), darker(c, 0.2), 174, 196, o, LW);
+            seg(74, 193, 126, 193, gold, 3);                                             /* vien vang co giap */
             seg(80, 184, 120, 184, darker(c, 0.25), 2);
             POINT tabard[] = { { 66, 196 }, { 134, 196 }, { 142, 244 }, { 58, 244 } };      /* ao khoac huy hieu */
-            poly(tabard, 4, tab, EDGE(tab), LW);
+            gradShape(tabard, 4, 0, lighter(tab, 0.25), darker(tab, 0.3), 196, 244, EDGE(tab), LW);
             seg(68, 200, 132, 200, gold, 4);                            /* vien vang */
             seg(66, 200, 60, 244, gold, 3);
             seg(134, 200, 140, 244, gold, 3);
@@ -462,16 +524,19 @@ static void neckAndBody(void) {
             poly(star, 10, gold, darker(gold, 0.4), 2);
             for (int side = 0; side < 2; side++) {                       /* ho vai thep vien vang, 2 lop */
                 int x0 = side ? 132 : 0, x1 = side ? 200 : 68;
-                ell(x0, 178, x1, 224, lighter(c, 0.08), o, LW);
-                ell(x0 + 6, 194, x1 - 6, 232, c, o, LW);
-                seg(x0 + 8, 196, x1 - 8, 196, gold, 3);
+                gradEll(x0, 176, x1, 224, lighter(c, 0.6), darker(c, 0.3), o, LW);
+                gradEll(x0 + 6, 194, x1 - 6, 234, lighter(c, 0.4), darker(c, 0.4), o, LW);
+                seg(x0 + 8, 196, x1 - 8, 196, darker(gold, 0.3), 5);            /* vien vang 2 lop */
+                seg(x0 + 8, 195, x1 - 8, 195, gold, 2);
+                seg(x0 + 12, 214, x1 - 12, 214, darker(gold, 0.2), 3);           /* dai vien vang thu 2 */
+                for (int k = 0; k < 3; k++) circ(x0 + 18 + k * 16, 222, 2, lighter(c, 0.75));   /* dinh tan */
                 circ(side ? 166 : 34, 188, 4, lighter(c, 0.5));
             }
             seg(74, 210, 82, 238, lighter(c, 0.4), 2);                  /* anh kim loai tren nguc */
             break;
         }
         case OF_ROBE: {                                           /* ao choang: vat cheo, vien mau, lop trong */
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT inner[3] = { { 80, 182 }, { 120, 182 }, { 100, 230 } };
             poly(inner, 3, c2, EDGE(c2), 2);
             POINT l[4] = { { 70, 184 }, { 84, 182 }, { 106, 244 }, { 92, 244 } };
@@ -485,7 +550,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_LEATHER: {                                        /* ao da: co chu V buoc day, dai deo cheo, mieng vai */
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT skinV[3] = { { 86, 182 }, { 114, 182 }, { 100, 212 } };
             poly(skinV, 3, darker(L_->skin, 0.1), EDGE(L_->skin), 2);
             for (int k = 0; k < 3; k++) seg(90 + k * 3, 188 + k * 8, 110 - k * 3, 192 + k * 8, c2, 2);
@@ -496,7 +561,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_TUNIC: {                                          /* ao vai nong dan: co tron, day lung that */
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             ell(78, 172, 122, 200, darker(L_->skin, 0.08), EDGE(L_->skin), 2);
             POINT patch[4] = { { 134, 214 }, { 156, 210 }, { 158, 230 }, { 136, 232 } };   /* mieng va */
             poly(patch, 4, c2, EDGE(c2), 2);
@@ -505,7 +570,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_APRON: {                                          /* ao so mi + tap de da cua tho ren */
-            blob(body, 10, c2, EDGE(c2), LW);
+            bodyBase(body, c2, EDGE(c2));
             POINT apron[] = { { 62, 196 }, { 138, 196 }, { 150, 244 }, { 50, 244 } };
             poly(apron, 4, c, o, LW);
             seg(70, 196, 84, 180, c, 6);                             /* quai deo */
@@ -518,7 +583,7 @@ static void neckAndBody(void) {
             break;
         }
         case OF_GOWN: {
-            blob(body, 10, c, o, LW);
+            bodyBase(body, c, o);
             POINT neckV[4] = { { 70, 182 }, { 130, 182 }, { 112, 214 }, { 88, 214 } };
             poly(neckV, 4, darker(L_->skin, 0.04), EDGE(L_->skin), 2);
             POINT chain[4] = { { 78, 184 }, { 86, 208 }, { 114, 208 }, { 122, 184 } };
@@ -528,6 +593,26 @@ static void neckAndBody(void) {
             break;
         }
     }
+}
+
+/* Da mat co khoi: nen + bong duoi chan toc + bong 1 ben ma (anh sang tu trai) + ma hong nhat, roi vien. */
+static void faceShape(const POINT *p, COLORREF s, COLORREF o) {
+    blob(p, 10, s, s, 0);
+    SaveDC(g);
+    shapePath(p, 10, 1);
+    SelectClipPath(g, RGN_COPY);
+    for (int k = 0; k < 3; k++)                                       /* ben phai mat toi dan (3 lop mem) */
+        ell(126 + k * 8, 40, 230, 200, darker(s, 0.025 * (k + 1)), 0, 0);
+    for (int k = 0; k < 3; k++)                                       /* bong toc tren tran, nhat dan xuong */
+        ell(20, -10 - k * 6, 180, 70 - k * 6, darker(s, 0.04 * (k + 1)), 0, 0);
+    ell(76, 158, 124, 186, darker(s, 0.05), 0, 0);                   /* duoi cam */
+    if (L_->eyes != EY_EVIL) {
+        ell(60, 128, 80, 138, mixc(s, RGB(244, 120, 130), 0.12), 0, 0);   /* ma hong rat nhat */
+        ell(120, 128, 140, 138, mixc(s, RGB(244, 120, 130), 0.1), 0, 0);
+    }
+    RestoreDC(g, -1);
+    shapePath(p, 10, 1);
+    endShape(o, o, LW, 0);
 }
 
 static void face(void) {
@@ -549,11 +634,11 @@ static void face(void) {
     if (wide) {
         POINT p[] = { { 44, 96 }, { 44, 36 }, { 156, 36 }, { 156, 96 }, { 158, 150 }, { 132, 172 }, { 100, 172 },
                       { 68, 172 }, { 42, 150 }, { 44, 96 } };
-        blob(p, 10, s, o, LW);
+        faceShape(p, s, o);
     } else {
         POINT p[] = { { 46, 98 }, { 46, 36 }, { 154, 36 }, { 154, 98 }, { 154, 136 }, { 128, 166 }, { 100, 168 },
                       { 72, 166 }, { 46, 136 }, { 46, 98 } };
-        blob(p, 10, s, o, LW);
+        faceShape(p, s, o);
     }
     if (L_->acc & A_WRINKLE) {
         POINT w1[] = { { 74, 84 }, { 88, 80 }, { 112, 80 }, { 126, 84 } };
@@ -613,19 +698,26 @@ static void oneEyeRaw(int cx, int cy, int kind) {
             POINT w[] = { { cx - 14, cy + 2 }, { cx - 8, cy - 9 }, { cx + 10, cy - 10 }, { cx + 14, cy - 2 },
                           { cx + 10, cy + 8 }, { cx - 8, cy + 9 }, { cx - 14, cy + 2 } };
             blob(w, 7, RGB(255, 255, 255), dk, 2);
-            ell(cx - 7, cy - 9, cx + 7, cy + 8, iris, darker(iris, 0.4), 2);
+            ell(cx - 7, cy - 9, cx + 7, cy + 8, darker(iris, 0.15), darker(iris, 0.5), 2);
+            ell(cx - 5, cy, cx + 5, cy + 7, lighter(iris, 0.35), lighter(iris, 0.35), 0);   /* iris sang phia duoi */
             ell(cx - 3, cy - 4, cx + 3, cy + 3, dk, dk, 0);
             circ(cx + 3, cy - 4, 2, RGB(255, 255, 255));
+            circ(cx - 3, cy + 4, 1, RGB(255, 255, 255));
             seg(cx - 15, cy - 6, cx + 14, cy - 11, dk, 5);    /* mi tren (hoi ha xuong) */
+            seg(cx - 9, cy + 10, cx + 9, cy + 9, darker(L_->skin, 0.35), 2);   /* mi duoi */
+            POINT cr[] = { { cx - 12, cy - 14 }, { cx - 4, cy - 18 }, { cx + 6, cy - 19 }, { cx + 13, cy - 16 } };
+            curve(cr, 4, darker(L_->skin, 0.22), 2);         /* nep mi */
             return;
         }
         default: {
             ell(cx - 12, cy - 15, cx + 12, cy + 14, RGB(255, 255, 255), dk, 2);
             ell(cx - 9, cy - 11, cx + 9, cy + 13, iris, darker(iris, 0.45), 2);
+            ell(cx - 7, cy + 1, cx + 7, cy + 12, lighter(iris, 0.35), lighter(iris, 0.35), 0);   /* iris sang phia duoi */
             ell(cx - 9, cy - 11, cx + 9, cy - 2, darker(iris, 0.3), darker(iris, 0.3), 0);   /* bong mi */
             ell(cx - 4, cy - 3, cx + 4, cy + 6, dk, dk, 0);
             circ(cx + 4, cy - 4, 4, RGB(255, 255, 255));
             circ(cx - 4, cy + 7, 2, RGB(255, 255, 255));
+            seg(cx - 8, cy + 16, cx + 8, cy + 15, darker(L_->skin, 0.3), 2);   /* mi duoi */
             POINT lash[] = { { cx - 15, cy - 8 }, { cx - 8, cy - 17 }, { cx + 8, cy - 17 }, { cx + 15, cy - 9 } };
             curve(lash, 4, dk, 5);
             return;
@@ -766,6 +858,13 @@ static void noseAndMouth(void) {
 }
 
 /* Toc phia truoc (mai, ngon toc) - ve sau mat. */
+/* Mang toc: gradient sang tren - toi duoi, vien toi. kind 0 = da giac, 1 = Bezier. */
+static void hairShape(const POINT *p, int n, int kind) {
+    int y0, y1;
+    bboxY(p, n, &y0, &y1);
+    gradShape(p, n, kind, lighter(L_->hair, 0.16), darker(L_->hair, 0.25), y0, y1, EDGE(L_->hair), LW);
+}
+
 static void hairFront(void) {
     COLORREF h = L_->hair, o = EDGE(h), hl = lighter(h, 0.35);
     switch (L_->hairStyle) {
@@ -774,9 +873,20 @@ static void hairFront(void) {
                           { 100, 26 }, { 120, 4 }, { 126, 30 }, { 152, 18 }, { 148, 42 }, { 176, 36 }, { 166, 60 },
                           { 172, 100 }, { 158, 104 }, { 150, 80 }, { 140, 92 }, { 128, 70 }, { 114, 92 }, { 100, 68 },
                           { 86, 92 }, { 72, 70 }, { 62, 92 }, { 50, 78 } };
-            poly(p, 26, h, o, LW);
+            hairShape(p, 26, 0);
+            static const int tip[][2] = { { 24, 34 }, { 50, 20 }, { 80, 6 }, { 120, 4 }, { 152, 18 }, { 176, 36 } };
+            for (int k = 0; k < 6; k++)                         /* duong chia tuoc toc tu dinh ra ngon */
+                seg(100 + (tip[k][0] - 100) / 3, 44 + (tip[k][1] - 44) / 3, tip[k][0] + (100 - tip[k][0]) / 6,
+                    tip[k][1] + (44 - tip[k][1]) / 6, darker(h, 0.45), 2);
             seg(70, 30, 96, 44, hl, 4);
             seg(110, 20, 124, 40, hl, 3);
+            seg(140, 34, 150, 50, hl, 3);
+            /* mai: 3 tuoc nhon roi xuong tran (nhu tranh) */
+            POINT b1[] = { { 62, 56 }, { 84, 56 }, { 78, 94 } };
+            POINT b2[] = { { 86, 58 }, { 112, 58 }, { 98, 108 } };
+            POINT b3[] = { { 112, 56 }, { 136, 58 }, { 126, 92 } };
+            hairShape(b1, 3, 0); hairShape(b2, 3, 0); hairShape(b3, 3, 0);
+            seg(74, 62, 78, 84, hl, 2); seg(96, 64, 99, 94, hl, 2); seg(122, 62, 124, 82, hl, 2);
             break;
         }
         case HS_MESSY: {                                         /* toc bu xu: nhieu tuoc nho tren dinh */
@@ -784,7 +894,7 @@ static void hairFront(void) {
                           { 118, 12 }, { 128, 28 }, { 146, 22 }, { 152, 40 }, { 168, 50 }, { 170, 70 }, { 160, 106 },
                           { 150, 86 }, { 142, 98 }, { 134, 76 }, { 122, 94 }, { 112, 72 }, { 100, 90 }, { 88, 70 },
                           { 78, 92 }, { 68, 74 }, { 58, 96 }, { 50, 84 } };
-            poly(p, 26, h, o, LW);
+            hairShape(p, 26, 0);
             seg(64, 40, 92, 34, hl, 4);
             seg(112, 32, 134, 40, hl, 3);
             break;
@@ -793,33 +903,33 @@ static void hairFront(void) {
             /* nen chung: mu toc tron */
             POINT cap[] = { { 40, 104 }, { 34, 24 }, { 166, 24 }, { 160, 104 }, { 156, 70 }, { 130, 60 }, { 100, 60 },
                             { 70, 60 }, { 44, 70 }, { 40, 104 } };
-            blob(cap, 10, h, o, LW);
+            hairShape(cap, 10, 1);
             if (L_->hairStyle == HS_SIDE) {
                 POINT f[] = { { 42, 70 }, { 70, 40 }, { 140, 40 }, { 160, 76 }, { 130, 70 }, { 100, 84 }, { 64, 100 },
                               { 56, 90 }, { 48, 84 }, { 42, 70 } };
-                blob(f, 10, h, o, LW);
+                hairShape(f, 10, 1);
             } else if (L_->hairStyle == HS_FRINGE) {           /* mai dai che mat trai */
                 POINT f[] = { { 40, 60 }, { 70, 30 }, { 150, 40 }, { 160, 80 }, { 130, 70 }, { 112, 74 }, { 100, 104 },
                               { 96, 126 }, { 70, 148 }, { 52, 140 }, { 56, 120 }, { 40, 104 }, { 40, 60 } };
-                blob(f, 13, h, o, LW);
+                hairShape(f, 13, 1);
                 seg(64, 70, 92, 110, hl, 3);
                 seg(80, 60, 104, 92, hl, 3);
             } else if (L_->hairStyle == HS_SLICK) {
                 POINT sw[] = { { 42, 70 }, { 70, 44 }, { 130, 40 }, { 160, 64 }, { 120, 56 }, { 80, 62 }, { 46, 84 },
                                { 44, 78 }, { 42, 74 }, { 42, 70 } };
-                blob(sw, 10, h, o, LW);                          /* mai vuot ngang ra sau */
+                hairShape(sw, 10, 1);                          /* mai vuot ngang ra sau */
                 seg(66, 62, 132, 52, hl, 4);
                 seg(76, 72, 140, 62, hl, 3);
             } else if (L_->hairStyle == HS_PART) {
                 POINT f[] = { { 44, 76 }, { 60, 50 }, { 86, 50 }, { 92, 82 }, { 110, 62 }, { 140, 56 }, { 160, 80 },
                               { 130, 74 }, { 100, 80 }, { 70, 84 }, { 56, 92 }, { 50, 88 }, { 44, 76 } };
-                blob(f, 13, h, o, LW);
+                hairShape(f, 13, 1);
                 seg(88, 46, 90, 62, darker(h, 0.3), 2);
             } else {                                             /* toc ngan / gon */
                 POINT f[] = { { 42, 72 }, { 58, 58 }, { 142, 58 }, { 158, 72 }, { 160, 96 }, { 150, 82 }, { 140, 94 },
                               { 130, 78 }, { 116, 92 }, { 106, 76 }, { 94, 90 }, { 84, 76 }, { 72, 90 }, { 60, 78 },
                               { 48, 92 }, { 40, 100 } };
-                poly(f, 16, h, o, 2);
+                hairShape(f, 16, 0);
                 seg(66, 56, 92, 50, hl, 4);
             }
             break;
@@ -827,7 +937,7 @@ static void hairFront(void) {
         case HS_LONG: {
             POINT bang[] = { { 44, 100 }, { 38, 26 }, { 162, 26 }, { 156, 100 }, { 150, 92 }, { 120, 88 }, { 100, 90 },
                              { 80, 88 }, { 50, 92 }, { 44, 100 } };
-            blob(bang, 10, h, o, LW);
+            hairShape(bang, 10, 1);
             seg(60, 58, 88, 48, hl, 4);
             for (int x = 64; x < 150; x += 18) seg(x, 70, x - 2, 92, darker(h, 0.25), 2);
             break;
@@ -842,7 +952,7 @@ static void hairFront(void) {
         case HS_BUN: case HS_TWIN: {
             POINT top[] = { { 42, 104 }, { 34, 30 }, { 166, 30 }, { 158, 104 }, { 150, 80 }, { 126, 66 }, { 100, 74 },
                             { 76, 66 }, { 50, 80 }, { 42, 104 } };
-            blob(top, 10, h, o, LW);
+            hairShape(top, 10, 1);
             seg(100, 50, 100, 72, darker(h, 0.3), 2);
             seg(62, 60, 86, 50, hl, 4);
             if (L_->hairStyle == HS_TWIN) {                    /* no hong */
@@ -861,14 +971,14 @@ static void hairFront(void) {
                           { 108, 20 }, { 132, -2 }, { 136, 26 }, { 170, 8 }, { 164, 44 }, { 186, 60 }, { 166, 74 },
                           { 166, 108 }, { 150, 82 }, { 136, 92 }, { 126, 70 }, { 110, 90 }, { 100, 66 }, { 88, 90 },
                           { 74, 70 }, { 62, 92 }, { 50, 80 } };
-            poly(p, 25, h, o, LW);
+            hairShape(p, 25, 0);
             POINT q[] = { { 60, 60 }, { 70, 20 }, { 90, 50 }, { 104, 14 }, { 116, 48 }, { 140, 18 }, { 140, 60 } };
             poly(q, 7, RGB(253, 186, 116), RGB(253, 186, 116), 0);   /* loi lua sang */
             break;
         }
         case HS_FLATTOP: {
             POINT p[] = { { 42, 92 }, { 42, 34 }, { 158, 34 }, { 158, 92 }, { 150, 72 }, { 50, 72 } };
-            poly(p, 6, h, o, LW);
+            hairShape(p, 6, 0);
             for (int x = 54; x < 150; x += 10) seg(x, 40, x, 68, darker(h, 0.12), 2);
             break;
         }
@@ -882,7 +992,7 @@ static void hairFront(void) {
         case HS_WAVY: {
             POINT bang[] = { { 44, 104 }, { 30, 20 }, { 170, 20 }, { 156, 104 }, { 150, 70 }, { 110, 60 }, { 92, 76 },
                              { 70, 64 }, { 46, 74 }, { 44, 104 } };
-            blob(bang, 10, h, o, LW);
+            hairShape(bang, 10, 1);
             POINT w1[] = { { 58, 58 }, { 80, 46 }, { 110, 46 }, { 140, 58 } };
             curve(w1, 4, RGB(255, 255, 255), 4);
             break;
@@ -985,9 +1095,13 @@ static void headwear(void) {
     if (a & A_CIRCLET) {                                         /* vong bac + ngoc xanh tren tran */
         POINT band[] = { { 48, 66 }, { 100, 56 }, { 152, 66 }, { 152, 74 }, { 100, 64 }, { 48, 74 } };
         poly(band, 6, RGB(214, 222, 234), RGB(120, 130, 150), 2);
-        POINT gem[4] = { { 100, 52 }, { 108, 62 }, { 100, 74 }, { 92, 62 } };
-        poly(gem, 4, RGB(56, 140, 248), RGB(30, 64, 175), 2);
-        circ(98, 58, 2, RGB(220, 240, 255));
+        POINT shield[6] = { { 86, 50 }, { 114, 50 }, { 116, 62 }, { 100, 80 }, { 84, 62 }, { 86, 50 } };
+        gradShape(shield, 6, 0, RGB(236, 240, 248), RGB(140, 150, 170), 50, 80, RGB(90, 100, 120), 2);   /* khung khien bac */
+        POINT gem[4] = { { 100, 54 }, { 108, 62 }, { 100, 74 }, { 92, 62 } };
+        gradShape(gem, 4, 0, RGB(150, 210, 255), RGB(30, 80, 200), 54, 74, RGB(20, 50, 140), 2);
+        circ(97, 59, 2, RGB(240, 250, 255));
+        seg(60, 64, 78, 60, RGB(250, 252, 255), 2);                  /* anh kim loai tren vong */
+        seg(122, 60, 140, 64, RGB(250, 252, 255), 2);
     }
     if (a & A_SCAR) {                                            /* seo cheo qua mat trai */
         seg(64, 84, 84, 128, RGB(170, 70, 70), 3);
