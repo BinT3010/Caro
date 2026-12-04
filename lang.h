@@ -75,7 +75,7 @@ typedef enum {
     /* ---- dat ten ---- */
     S_TITLE_NAMES,
     S_NAMES_HELP,           /* %d */
-    S_NAME_PROMPT,          /* %c %s */
+    S_NAME_PROMPT,          /* %c */
     S_NAME_DONE,            /* %c */
     S_NAME_OPPONENT,
     S_NAME_DUPLICATE,
@@ -83,14 +83,67 @@ typedef enum {
     S_DEFAULT_PLAYER1, S_DEFAULT_PLAYER2,
     /* ---- sanh cho (man hinh chinh) ---- */
     S_LOBBY_TITLE,          /* tieu de the menu */
-    S_LOBBY_TAGLINE,        /* dong gioi thieu duoi logo (phai chua "C A R O") */
-    S_LOBBY_RECORD,         /* tieu de the thanh tich */
-    S_LOBBY_TOTAL,          /* %d */
-    S_LOBBY_SCORE,          /* %d %d %d: X thang, O thang, hoa */
-    S_LOBBY_LAST,           /* %s %s: thoi diem, ket qua */
-    S_LOBBY_EMPTY,          /* chua co van nao */
+    S_LOBBY_SUBTITLE,       /* dong gioi thieu duoi logo */
+    S_LOBBY_HINT,           /* huong dan chuot / phim */
+    S_LOBBY_WINDOW_TITLE,
     S_LOBBY_SOUND,          /* %s */
     S_LOBBY_LANG,           /* %s */
+    /* ---- cot truyen ---- */
+    S_MENU_STORY,
+    S_STORY_PROGRESS,       /* %d %d */
+    S_STORY_CHAPTER,        /* %d %s */
+    S_LEVEL_EASY, S_LEVEL_MEDIUM, S_LEVEL_HARD,
+    S_STORY_LOCKED_HINT, S_STORY_DRAW, S_STORY_FINAL,
+    S_STORY_RESULT_WIN, S_STORY_RESULT_LOSE, S_STORY_RESULT_DRAW,
+    S_STORY_NO_UNDO,
+    S_STORY_MATCH_INFO,     /* %s %d */
+    S_STORY_CHAPTER_NO,     /* %d */
+    S_STORY_UNLOCKED,       /* %d */
+    S_STORY_NAME_HELP,
+    /* ---- cot truyen: cua so do hoa ---- */
+    S_GUI_WINDOW_TITLE,
+    S_GUI_TITLE,
+    S_GUI_SUBTITLE,
+    S_GUI_PLAY,
+    S_GUI_START_MATCH,
+    S_GUI_BACK_LIST,
+    S_GUI_NEXT_CHAPTER,
+    S_GUI_REMATCH,
+    S_GUI_SKIP,
+    S_GUI_CONTINUE,
+    S_GUI_UNDO,
+    S_GUI_GIVE_UP,
+    S_GUI_YOUR_TURN,
+    S_GUI_THINKING,
+    S_GUI_CONFIRM_QUIT,
+    S_GUI_CONFIRM_QUIT_SUB,
+    S_GUI_KEEP_PLAYING,
+    S_GUI_CONFIRM_YES,
+    S_GUI_TIMEOUT,
+    S_GUI_MOVES,
+    S_GUI_CHIP_LEVEL,
+    S_GUI_CHIP_TIME,
+    S_GUI_CHIP_UNDO_YES,
+    S_GUI_CHIP_UNDO_NO,
+    S_GUI_CHIP_EXACT5,
+    S_GUI_RULE_EXACT5,
+    S_GUI_OVERLINE,
+    S_GUI_OPPONENT,
+    S_GUI_LOCKED,
+    S_GUI_CLICK_CONTINUE,
+    S_GUI_HINT_SELECT,
+    S_GUI_HINT_DIALOG,
+    S_GUI_HINT_MATCH,
+    S_STORY_NIGHT,
+    S_GUI_NAME_TITLE,
+    S_GUI_NAME_EMPTY,
+    S_GUI_PROLOGUE,
+    S_GUI_HINT_PROLOGUE,
+    S_GUI_NEXT,
+    S_PRO_T1, S_PRO_T2, S_PRO_T3, S_PRO_T4, S_PRO_T5,
+    S_GUI_NAME_HELP,
+    S_GUI_NAME_OK,
+    S_GUI_HINT_NAME,
     S_COUNT
 } StrId;
 

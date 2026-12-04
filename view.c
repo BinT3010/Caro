@@ -1,7 +1,14 @@
+#ifndef WINVER
+#define WINVER 0x0501              /* MonitorFromWindow / GetMonitorInfo */
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0501
+#endif
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS /* Visual Studio: bo canh bao fopen/sscanf */
 #endif
 #include <windows.h>
+#include <stdarg.h>
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
@@ -71,8 +78,11 @@ static void printRepeat(int x, int y, const char *s, int n) {
     printAt(x, y, buf);
 }
 
+static int conOffX, conOffY;            /* lech de dat khung man hinh giua console toan man hinh */
+static int conFull;                     /* console dang toan man hinh */
+
 void goToXY(int x, int y) {
-    COORD coord = { (short)x, (short)y };
+    COORD coord = { (short)(x + conOffX), (short)(y + conOffY) };
     SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
 }
 
@@ -145,7 +155,234 @@ void fixConsole(void) {
     SetWindowLong(consoleWindow, GWL_STYLE, style);
 }
 
+static int resizeConsoleRaw(int width, int height);
+
+/* Ghi nhat ky toan man hinh khi dat bien moi truong CARO_FS_LOG=<file> (de kiem tra). */
+static void fsLog(const char *fmt, ...) {
+    const char *p = getenv("CARO_FS_LOG");
+    if (!p) return;
+    FILE *f = fopen(p, "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
+
 void resizeConsole(int width, int height) {
+    if (conFull) return;                        /* toan man hinh: kich thuoc do consoleFullscreen quyet */
+    resizeConsoleRaw(width, height);
+}
+
+/* ---------- console toan man hinh ----------
+ * Dung che do toan man hinh cua chinh conhost (SetConsoleDisplayMode: phu ca thanh tac vu), chon
+ * co chu lon nhat de khung SCREEN_W x SCREEN_H van vua man hinh, roi dat noi dung vao giua.
+ * F11 trong console do conhost tu xu ly -> consolePollFullscreen() phat hien va sap xep lai. */
+#define CON_FULLSCREEN 1                        /* CONSOLE_FULLSCREEN_MODE */
+#define CON_WINDOWED 2                          /* CONSOLE_WINDOWED_MODE */
+static FontInfoEx savedFont;
+static int savedOk;
+
+static int isClassicConsole(HWND w) {
+    char cls[64] = "";
+    return w && GetClassNameA(w, cls, sizeof cls) && strcmp(cls, "ConsoleWindowClass") == 0;
+}
+
+static int displayModeFull(void) {              /* conhost dang o che do toan man hinh? */
+    typedef BOOL (WINAPI *GM)(LPDWORD);
+    static GM gm;
+    static int tried;
+    if (!tried) { tried = 1; gm = (GM)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetConsoleDisplayMode"); }
+    DWORD m = 0;
+    return gm && gm(&m) && (m & CON_FULLSCREEN);
+}
+
+static int setDisplayMode(int mode) {
+    typedef BOOL (WINAPI *SM)(HANDLE, DWORD, PCOORD);
+    SM sm = (SM)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetConsoleDisplayMode");
+    COORD c = { 0, 0 };
+    return sm && sm(GetStdHandle(STD_OUTPUT_HANDLE), (DWORD)mode, &c);
+}
+
+static COORD setFontPx(HANDLE h, int px) {
+    HMODULE k32 = GetModuleHandleA("kernel32.dll");
+    FontFn getFont = (FontFn)(void (*)(void))GetProcAddress(k32, "GetCurrentConsoleFontEx");
+    FontFn setFont = (FontFn)(void (*)(void))GetProcAddress(k32, "SetCurrentConsoleFontEx");
+    COORD none = { 0, 0 };
+    if (!getFont || !setFont) return none;
+    FontInfoEx fi;
+    memset(&fi, 0, sizeof fi);
+    fi.cbSize = sizeof fi;
+    if (!getFont(h, FALSE, &fi)) return none;
+    fi.nFont = 0;
+    fi.dwFontSize.X = 0;
+    fi.dwFontSize.Y = (SHORT)px;
+    fi.FontFamily = FF_DONTCARE;
+    fi.FontWeight = FW_NORMAL;
+    wcscpy(fi.FaceName, L"Consolas");
+    setFont(h, FALSE, &fi);
+    memset(&fi, 0, sizeof fi);
+    fi.cbSize = sizeof fi;
+    if (!getFont(h, FALSE, &fi)) return none;
+    COORD c = fi.dwFontSize;
+    if (c.X <= 0) {                             /* mot so ban chi tra chieu cao: hoi kich thuoc o chu */
+        typedef COORD (WINAPI *SizeFn)(HANDLE, DWORD);
+        SizeFn fs = (SizeFn)(void (*)(void))GetProcAddress(k32, "GetConsoleFontSize");
+        if (fs) c = fs(h, fi.nFont);
+    }
+    return c;
+}
+
+/* Kich thuoc vung nhin thay (cot x dong); doi conhost tinh xong (on dinh 2 lan doc). */
+static COORD stableView(HANDLE h) {
+    COORD last = { 0, 0 };
+    for (int i = 0; i < 20; i++) {
+        CONSOLE_SCREEN_BUFFER_INFO c;
+        COORD v = { 0, 0 };
+        if (GetConsoleScreenBufferInfo(h, &c)) {
+            v.X = (SHORT)(c.srWindow.Right - c.srWindow.Left + 1);
+            v.Y = (SHORT)(c.srWindow.Bottom - c.srWindow.Top + 1);
+        }
+        if (i > 0 && v.X == last.X && v.Y == last.Y) return v;
+        last = v;
+        Sleep(40);
+    }
+    return last;
+}
+
+/* Ban chup khung SCREEN_W x SCREEN_H dang hien + vi tri con tro (tuong doi khung). Chup lien tuc luc cho
+ * phim: khi conhost tu doi che do (F11) no da dan lai chu theo be ngang moi -> dung ban chup truoc do. */
+static CHAR_INFO snap[SCREEN_W * SCREEN_H];
+static COORD snapCur;
+static int snapOk;
+
+static void takeSnapshot(void) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    COORD ksz = { SCREEN_W, SCREEN_H }, k0 = { 0, 0 };
+    SMALL_RECT kr = { (SHORT)conOffX, (SHORT)conOffY, (SHORT)(conOffX + SCREEN_W - 1), (SHORT)(conOffY + SCREEN_H - 1) };
+    snapOk = ReadConsoleOutputW(h, snap, ksz, k0, &kr) != 0;
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    snapCur.X = snapCur.Y = 0;
+    if (GetConsoleScreenBufferInfo(h, &csbi)) { snapCur.X = (SHORT)(csbi.dwCursorPosition.X - conOffX); snapCur.Y = (SHORT)(csbi.dwCursorPosition.Y - conOffY); }
+}
+
+static void applyFullscreen(int on, int useSnapshot);
+
+void consoleFullscreen(int on) { applyFullscreen(on, 0); }
+
+static void applyFullscreen(int on, int useSnapshot) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    HWND w = GetConsoleWindow();
+    if (!isClassicConsole(w)) return;           /* Windows Terminal: khong dieu khien duoc font / cua so */
+    on = on ? 1 : 0;
+    /* giu lai noi dung dang hien de dat lai dung cho moi (hoac dung ban chup truoc khi conhost doi) */
+    if (!useSnapshot || !snapOk) takeSnapshot();
+    COORD ksz = { SCREEN_W, SCREEN_H }, k0 = { 0, 0 };
+    int kept = snapOk;
+    COORD cur = snapCur;
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    if (!savedOk) {
+        memset(&savedFont, 0, sizeof savedFont);
+        savedFont.cbSize = sizeof savedFont;
+        FontFn getFont = (FontFn)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetCurrentConsoleFontEx");
+        if (getFont && getFont(h, FALSE, &savedFont)) savedOk = 1;
+    }
+    if (on) {
+        MONITORINFO mi;
+        mi.cbSize = sizeof mi;
+        if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi)) return;
+        int mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        HDC sdc = GetDC(NULL);
+        double dpi = GetDeviceCaps(sdc, LOGPIXELSY) / 96.0;   /* co chu console tinh theo 96 dpi */
+        ReleaseDC(NULL, sdc);
+        if (dpi < 1) dpi = 1;
+        /* conhost chi tinh lai vung nhin theo co chu khi VAO toan man hinh -> dang toan man hinh (vd F11
+         * cua conhost) thi ra cua so truoc, doi chu, roi moi vao lai */
+        if (displayModeFull()) { setDisplayMode(CON_WINDOWED); Sleep(60); }
+        int px = (int)(mh / (SCREEN_H * dpi));
+        for (; px >= 8; px--) {                 /* chu lon nhat ma SCREEN_W x SCREEN_H o van vua man hinh */
+            COORD cell = setFontPx(h, px);
+            if (cell.X > 0 && cell.Y > 0 && (int)(cell.X * dpi + 0.99) * SCREEN_W <= mw && (int)(cell.Y * dpi + 0.99) * SCREEN_H <= mh) break;
+        }
+        if (!setDisplayMode(CON_FULLSCREEN)) {
+            fsLog("SetConsoleDisplayMode(full) loi %lu", GetLastError());
+            return;
+        }
+        COORD v = stableView(h);
+        for (; (v.X < SCREEN_W || v.Y < SCREEN_H) && px > 8; px--) {   /* con thieu: thu chu nho hon */
+            setDisplayMode(CON_WINDOWED);
+            setFontPx(h, px - 1);
+            setDisplayMode(CON_FULLSCREEN);
+            v = stableView(h);
+        }
+        if (v.X < SCREEN_W) v.X = SCREEN_W;
+        if (v.Y < SCREEN_H) v.Y = SCREEN_H;
+        SetConsoleScreenBufferSize(h, v);       /* bo dem = vung nhin -> khong thanh cuon */
+        SMALL_RECT vr = { 0, 0, (SHORT)(v.X - 1), (SHORT)(v.Y - 1) };
+        SetConsoleWindowInfo(h, TRUE, &vr);
+        conOffX = (v.X - SCREEN_W) / 2;
+        conOffY = (v.Y - SCREEN_H) / 2;
+        conFull = 1;
+        fsLog("full: px=%d view=%dx%d off=%d,%d", px, v.X, v.Y, conOffX, conOffY);
+    } else {
+        if (displayModeFull()) setDisplayMode(CON_WINDOWED);
+        if (savedOk) {
+            FontFn setFont = (FontFn)(void (*)(void))GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetCurrentConsoleFontEx");
+            FontInfoEx fi = savedFont;
+            if (setFont) setFont(h, FALSE, &fi);
+        }
+        conOffX = conOffY = 0;
+        conFull = 0;
+        for (int t = 0; t < 8; t++) {               /* conhost con dang doi che do: dat lai toi khi dung 90 x 30 */
+            resizeConsoleRaw(SCREEN_W, SCREEN_H);
+            COORD v = stableView(h);
+            if (v.X == SCREEN_W && v.Y == SCREEN_H) break;
+            Sleep(80);
+        }
+        RECT wr, wa;
+        GetWindowRect(w, &wr);
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        SetWindowPos(w, NULL, wa.left + (wa.right - wa.left - (wr.right - wr.left)) / 2, wa.top + (wa.bottom - wa.top - (wr.bottom - wr.top)) / 2,
+                     0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        fsLog("window mode");
+    }
+    /* xoa ca bo dem roi chep lai noi dung cu vao dung cho moi */
+    if (GetConsoleScreenBufferInfo(h, &csbi)) {
+        DWORD n, size = (DWORD)csbi.dwSize.X * (DWORD)csbi.dwSize.Y;
+        COORD o = { 0, 0 };
+        FillConsoleOutputCharacterW(h, L' ', size, o, &n);
+        FillConsoleOutputAttribute(h, 7, size, o, &n);
+    }
+    if (kept) {
+        SMALL_RECT nr = { (SHORT)conOffX, (SHORT)conOffY, (SHORT)(conOffX + SCREEN_W - 1), (SHORT)(conOffY + SCREEN_H - 1) };
+        WriteConsoleOutputW(h, snap, ksz, k0, &nr);
+    }
+    COORD nc = { (SHORT)(cur.X + conOffX), (SHORT)(cur.Y + conOffY) };
+    SetConsoleCursorPosition(h, nc);
+}
+
+void consoleSyncFullscreen(void) {
+    if (appFullscreen != conFull) consoleFullscreen(appFullscreen);
+}
+
+/* Goi trong vong cho phim: nguoi choi bam F11 / Alt+Enter thi conhost tu doi che do -> sap xep lai. */
+void consolePollFullscreen(void) {
+    HWND w = GetConsoleWindow();
+    if (!isClassicConsole(w)) return;
+    int full = displayModeFull();
+    if (full != conFull) {
+        appFullscreen = full;
+        applyFullscreen(full, 1);               /* dung ban chup luc truoc khi bam F11 */
+    } else {
+        static DWORD last;
+        DWORD now = GetTickCount();
+        if (now - last > 150) { last = now; takeSnapshot(); }   /* chup lai thuong xuyen (re: 2700 o) */
+    }
+}
+
+static int resizeConsoleRaw(int width, int height) {
     HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
     /* Thu nho cua so truoc, doi bo dem, roi moi phong cua so: tranh loi khi bo dem < cua so */
     SMALL_RECT tiny = { 0, 0, 1, 1 };
@@ -153,7 +390,7 @@ void resizeConsole(int width, int height) {
     COORD coord = { (short)width, (short)height };
     SetConsoleScreenBufferSize(hConsole, coord);
     SMALL_RECT rect = { 0, 0, (short)(width - 1), (short)(height - 1) };
-    SetConsoleWindowInfo(hConsole, TRUE, &rect);
+    return SetConsoleWindowInfo(hConsole, TRUE, &rect) != 0;
 }
 
 /* ================= man hinh choi ================= */
@@ -357,13 +594,14 @@ void printChessChar(int t) {
 
 static void drawBanner(int res, int color) {
     char buf[200], out[256];
+    const char *aiLabel = aiName(aiLevel);
     if (aiLevel != AI_NONE && res != RES_DRAW) {       /* dau voi may */
         int aiWon = res == (AI_MARK == 1 ? RES_X_WIN : RES_O_WIN);
         if (aiWon)
-            snprintf(buf, sizeof buf, tr(S_AI_WON), aiName(aiLevel));
+            snprintf(buf, sizeof buf, tr(S_AI_WON), aiLabel);
         else
             snprintf(buf, sizeof buf, tr(S_YOU_BEAT_AI),
-                     session.name[playerIndex(-AI_MARK)], aiName(aiLevel));
+                     session.name[playerIndex(-AI_MARK)], aiLabel);
     } else {
         switch (res) {
             case RES_X_WIN:
@@ -522,186 +760,6 @@ void drawMenu(const char *title, const char *const items[], int n, int sel) {
     for (int i = 0; i < n; i++)
         drawBar(x + 2, y + 2 + 2 * i, w - 4, NULL, items[i], i == sel);   /* nhan toi da 30 o */
     drawHelpLine(SCREEN_H - 2, tr(S_HELP_MENU));
-}
-
-/* ---- Sanh cho (man hinh chinh) - chu de the gioi fantasy (kiem si va rong) ----
- *   hang 0-12  : tranh tieu de: chu CARO vang kim, thanh kiem dam xuyen ngang qua chu,
- *                rong do nam tren dau chu "RO" (goc tren ben phai)
- *   hang 13    : cau gioi thieu
- *   hang 14-26 : the "SANH CHO" (menu) ben trai, the "THANH TICH" (ban co mini, so van) ben phai
- *   hang 27    : trang thai am thanh / ngon ngu;  hang SCREEN_H-2: huong dan phim */
-#define LOBBY_ART_Y 0
-#define LOBBY_TAG_Y 13
-#define LOBBY_CARD_Y 14
-#define LOBBY_CARD_H 13
-#define LOBBY_CARD_W 37                         /* 2 the + khoang cach 4 o + le 6 o moi ben = 90 */
-#define LOBBY_LEFT_X 6
-#define LOBBY_RIGHT_X (SCREEN_W - 6 - LOBBY_CARD_W)
-#define LOBBY_STATUS_Y (SCREEN_H - 3)
-
-/* Tranh tieu de: LOBBY_ART_W x (2 * LOBBY_ART_H) diem anh, moi chu cai = 1 mau console
- * ('.' = nen den, k den, R do sam, Y vang dam, W xam bac, K xam, c xanh ngoc, r do, y vang kim, w trang).
- * Moi o console ve 2 diem anh (tren/duoi) bang ky tu nua o tren U+2580. */
-#define LOBBY_ART_W 88
-#define LOBBY_ART_H 26
-/* Tao boi tools/lobby_art.py - sua hinh trong script roi chay lai "python tools/lobby_art.py --c". */
-static const char *const LOBBY_ART[LOBBY_ART_H] = {
-    "........................................................W...W.............r.............",
-    "........................................................W..WW.......r...RRrR...Rr.......",
-    ".....................................................rrrrrrr.......RrR..RrRR..RrR.......",
-    "....................................................Rrrrrykr.......RrRRRRrRRRRRrR.......",
-    "...............................................r...rrrrrrrrrrr.....RrRRRRrRRRRrRR.......",
-    ".............................................ry.yykkkkrrrrrrrr.R..rrRrrrrRrrrrRrrR......",
-    "...............................................r..WRRRRRRRrrrrrrrrrrrrrrrrrrrrrrrr......",
-    "..........................................................rrrrrrrrrrrrrrrrrrrrrrrrrrr...",
-    "...........................................................rrrryyyyyyyyyyyyyyyyyyyyyrr..",
-    "...........................................................rRRRRRRRRRRRRRRRRRRRRRRRRR.r.",
-    ".................wwwwwww..............ww..........wwwwwwwwwwWRRW.WRRW.....wWRRWwWRRW..r.",
-    "...............yyyyyyyyyyy...........yyyy.........yyyyyyyyyyyy..........yyyyyyyyyy.....r",
-    ".........yYyy.yyyyRRRRRyyyy..........yyyy.........RyyyRRRRRRyyyy.......yyyyRRRRyyyy..RRR",
-    "..........YyyyyyyR.....RyyR.........yyyyyy.........yyy......Ryyy......yyyyR....Ryyyy..RR",
-    "..Y.......YyyyyyR.......RR..........yyyRyy.........yyy.......yyy.....yyyyR......Ryyyy...",
-    "YYYY......Yyyyyy...................yyyR.yyy........yyy......yyyy.....yyyy........yyyy...",
-    "YYcYYRYRYRYyyWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW..",
-    "YccYYRYRYRrrYwwccwwwwwwccwwwwwwccwwwwwwccwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwW",
-    "YYYYYRYRYRYyYKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK..",
-    "..Y.......YyYYYY.................YYYYYYYYYYYY......YYY...RYYYY.......YYYY........YYYY...",
-    "..........YyRYYYY.......YY.......YYYRRRRRRYYY......YYY....RYYYY......RYYYY......YYYYR...",
-    "..........YyyRYYYY.....YYYY.....YYYR......RYYY.....YYY.....RYYYY......RYYYY....YYYYR....",
-    ".........yYyy.RYYYYYYYYYYYR.....YYY........YYY.....YYY......RYYYY......RYYYYYYYYYYR.....",
-    "...............RRYYYYYYYRR.....YYYY........YYYY...YYYYY......RYYYY......RRYYYYYYRR......",
-    ".................RRRRRRR.......RRRR........RRRR...RRRRR.......RRRR........RRRRRR........",
-    "........................................................................................",
-};
-
-static int artColor(char c) {
-    static const char LETTERS[] = "kBGCRMYWKbgcrmyw";   /* vi tri trong chuoi = so mau console */
-    const char *p = strchr(LETTERS, c);
-    return (c && p) ? (int)(p - LETTERS) : 0;           /* '.' -> nen den */
-}
-
-static void drawLobbyArt(int x, int y) {
-    CHAR_INFO buf[LOBBY_ART_W * (LOBBY_ART_H / 2)];
-    for (int r = 0; r < LOBBY_ART_H / 2; r++)
-        for (int c = 0; c < LOBBY_ART_W; c++) {
-            int top = artColor(LOBBY_ART[2 * r][c]), bot = artColor(LOBBY_ART[2 * r + 1][c]);
-            CHAR_INFO *ci = &buf[r * LOBBY_ART_W + c];
-            if (top == bot) { ci->Char.UnicodeChar = L' '; ci->Attributes = (WORD)(top << 4); }
-            else { ci->Char.UnicodeChar = 0x2580; ci->Attributes = (WORD)(top | bot << 4); }
-        }
-    COORD size = { LOBBY_ART_W, LOBBY_ART_H / 2 }, from = { 0, 0 };
-    SMALL_RECT rect = { (SHORT)x, (SHORT)y, (SHORT)(x + LOBBY_ART_W - 1), (SHORT)(y + LOBBY_ART_H / 2 - 1) };
-    WriteConsoleOutputW(GetStdHandle(STD_OUTPUT_HANDLE), buf, size, from, &rect);
-}
-
-/* Ban co mini trang tri: 9 x 5, day X cheo thang duoc to vang (W = quan X trong day thang). */
-static const char *const LOBBY_BOARD[5] = {
-    "..WO.....",
-    "..OW.....",
-    "...OW....",
-    "....OW...",
-    "......W..",
-};
-
-static void drawMiniBoard(int x, int y) {
-    for (int r = 0; r < 5; r++) {
-        for (int c = 0; c < 9; c++) {
-            char ch = LOBBY_BOARD[r][c];
-            if (ch == 'W') setColor(0, 14);
-            else setColor(ch == 'X' ? 12 : (ch == 'O' ? 9 : 8), 0);
-            printAt(x + 2 * c, y + r, ch == '.' ? "·" : (ch == 'O' ? "O" : "X"));
-        }
-    }
-    setColor(7, 0);
-}
-
-static void drawLobbyRecord(int x, int y) {
-    int inner = LOBBY_CARD_W - 2, ix = x + 1;
-    char buf[160], n1[64], n2[64];
-
-    /* ten 2 nguoi choi mac dinh (doi trong Cai dat) */
-    utf8Fit(n1, sizeof n1, settings.name[0], 12, 0);
-    utf8Fit(n2, sizeof n2, settings.name[1], 12, 0);
-    int w1 = utf8Width(n1), w2 = utf8Width(n2);
-    int nx = ix + (inner - (w1 + 4 + w2)) / 2;
-    setColor(12, 0);
-    printAt(nx, y + 2, n1);
-    setColor(8, 0);
-    printAt(nx + w1, y + 2, " vs ");
-    setColor(9, 0);
-    printAt(nx + w1 + 4, y + 2, n2);
-
-    drawMiniBoard(ix + (inner - 17) / 2, y + 3);
-
-    setColor(8, 0);
-    printRepeat(ix + 1, y + 8, "─", inner - 2);
-
-    if (historyCount == 0) {
-        setColor(14, 0);
-        printPad(ix + 1, y + 9, tr(S_LOBBY_EMPTY), inner - 2);
-        return;
-    }
-    int xw = 0, ow = 0, dw = 0;
-    for (int i = 0; i < historyCount; i++) {
-        if (history[i].result == RES_X_WIN) xw++;
-        else if (history[i].result == RES_O_WIN) ow++;
-        else dw++;
-    }
-    setColor(15, 0);
-    snprintf(buf, sizeof buf, tr(S_LOBBY_TOTAL), historyCount);
-    printPad(ix + 1, y + 9, buf, inner - 2);
-    setColor(7, 0);
-    snprintf(buf, sizeof buf, tr(S_LOBBY_SCORE), xw, ow, dw);
-    printPad(ix + 1, y + 10, buf, inner - 2);
-    const HistoryEntry *e = &history[historyCount - 1];
-    const char *res = tr(e->result == RES_X_WIN ? S_HIST_X_WIN : (e->result == RES_O_WIN ? S_HIST_O_WIN : S_HIST_DRAW));
-    setColor(8, 0);
-    snprintf(buf, sizeof buf, tr(S_LOBBY_LAST), strlen(e->when) > 5 ? e->when + 5 : e->when, res);   /* bo "YYYY-" cho vua the */
-    printPad(ix + 1, y + 11, buf, inner - 2);
-}
-
-/* Dong trang thai: am thanh (xanh = bat) va ngon ngu, can giua. */
-static void drawLobbyStatus(int y) {
-    char s1[80], s2[80], v[16];
-    snprintf(s1, sizeof s1, tr(S_LOBBY_SOUND), tr(settings.soundOn ? S_ON : S_OFF));
-    if (settings.soundOn) {
-        snprintf(v, sizeof v, " %d%%", settings.volume);
-        size_t n = strlen(s1);
-        snprintf(s1 + n, sizeof s1 - n, "%s", v);
-    }
-    snprintf(s2, sizeof s2, tr(S_LOBBY_LANG), tr(S_LANG_NAME));
-    int w1 = utf8Width(s1) + 2, w2 = utf8Width(s2);     /* +2: "♪ " truoc am thanh */
-    int x = (SCREEN_W - (w1 + 7 + w2)) / 2;
-    printPad(0, y, "", SCREEN_W - 1);
-    setColor(settings.soundOn ? 10 : 8, 0);
-    printAt(x, y, "♪ ");
-    printText(s1);
-    setColor(8, 0);
-    printAt(x + w1, y, "   │   ");
-    setColor(11, 0);
-    printText(s2);
-    setColor(7, 0);
-}
-
-/* Ve 1 lan khi vao sanh cho: logo, 2 the, trang thai, huong dan. Cac thanh chon ve bang drawLobbyMenu. */
-void drawLobbyScreen(void) {
-    drawLobbyArt((SCREEN_W - LOBBY_ART_W) / 2, LOBBY_ART_Y);
-    int tw = utf8Width(tr(S_LOBBY_TAGLINE));
-    setColor(COLOR_TITLE, 0);
-    printPad((SCREEN_W - tw) / 2, LOBBY_TAG_Y, tr(S_LOBBY_TAGLINE), tw);
-    drawBox(LOBBY_LEFT_X, LOBBY_CARD_Y, LOBBY_CARD_W, LOBBY_CARD_H, 6, tr(S_LOBBY_TITLE), COLOR_TITLE);   /* vien vang dong */
-    drawBox(LOBBY_RIGHT_X, LOBBY_CARD_Y, LOBBY_CARD_W, LOBBY_CARD_H, 4, tr(S_LOBBY_RECORD), 12);         /* vien do rong */
-    drawLobbyRecord(LOBBY_RIGHT_X, LOBBY_CARD_Y);
-    drawLobbyStatus(LOBBY_STATUS_Y);
-    drawHelpLine(SCREEN_H - 2, tr(S_HELP_MENU));
-}
-
-/* Ve lai cac thanh chon trong the ben trai (goi moi lan doi muc dang chon). */
-void drawLobbyMenu(const char *const items[], int n, int sel) {
-    static const char *const icon[] = { "♦", "▼", "≡", "☼", "×" };   /* moi/tai/lich su/cai dat/thoat */
-    for (int i = 0; i < n; i++)
-        drawBarColor(LOBBY_LEFT_X + 2, LOBBY_CARD_Y + 2 + 2 * i, LOBBY_CARD_W - 4,
-                     i < 5 ? icon[i] : "•", items[i], i == sel, 14);   /* thanh chon vang kim */
 }
 
 void drawSettings(int sel) {

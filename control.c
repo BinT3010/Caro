@@ -14,6 +14,9 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
+#include "gui_lobby.h"
+#include "gui_story.h"
+#include "story.h"
 
 #define AI_DELAY_MS 350          /* may "suy nghi" mot chut cho nguoi choi kip nhin */
 
@@ -46,6 +49,7 @@ static int readKey(int inGame) {
                 if (s != shown) { shown = s; drawTime(); }
             }
             Sleep(30);
+            consolePollFullscreen();           /* F11 / Alt+Enter: conhost tu doi toan man hinh */
         }
         if (inGame && turnClockExpired(nowMs())) return KEY_TIMEOUT;   /* bam phim khi vua het gio */
         int c = _getch();
@@ -58,6 +62,10 @@ static int readKey(int inGame) {
                 case 77: return KEY_RIGHT;
                 case 73: return KEY_PGUP;
                 case 81: return KEY_PGDN;
+                case 133:                      /* F11: doi toan man hinh <-> cua so */
+                    appFullscreen = !appFullscreen;
+                    consoleFullscreen(appFullscreen);
+                    continue;
                 default: continue;
             }
         }
@@ -81,6 +89,11 @@ static unsigned readWideChar(void) {
         DWORD n = 0;
         if (!ReadConsoleInputW(h, &r, 1, &n)) return KEY_ESC;
         if (n == 0 || r.EventType != KEY_EVENT || !r.Event.KeyEvent.bKeyDown) continue;
+        if (r.Event.KeyEvent.wVirtualKeyCode == VK_F11) {          /* F11 ca khi dang go chu */
+            appFullscreen = !appFullscreen;
+            consoleFullscreen(appFullscreen);
+            continue;
+        }
         unsigned ch = r.Event.KeyEvent.uChar.UnicodeChar;
         if (ch != 0) return ch;
     }
@@ -434,7 +447,7 @@ static void askPlayerNames(int level) {
     setColor(7, 0);
     for (int who = 0; who < count; who++) {
         int y = 6 + 2 * who;
-        snprintf(label, sizeof label, tr(S_NAME_PROMPT), marks[who], session.name[who]);
+        snprintf(label, sizeof label, tr(S_NAME_PROMPT), marks[who]);
         for (;;) {
             if (!readText(3, y, label, buf, NAME_LEN, NAME_CHARS, TEXT_NAME)) buf[0] = '\0';   /* Esc = giu ten */
             if (setPlayerName(who, buf) != NAME_DUPLICATE) break;
@@ -453,13 +466,17 @@ static void askPlayerNames(int level) {
     Sleep(900);                                 /* cho nguoi choi nhin lai ten vua dat */
 }
 
-static void newGame(int level, int limitSeconds) {
+/* Phien moi cho che do `level`: ten mac dinh lay tu Cai dat, may cam quan O. */
+static void prepareSession(int level) {
     resetSession();
+    if (level != AI_NONE)
+        snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", aiName(level));
+}
+
+/* Bat dau tran (ten da dat, thoi gian da chon). */
+static void newGame(int level, int limitSeconds) {
     aiLevel = level;
     timeLimitSec = limitSeconds;                /* giu nguyen cho cac van choi lai */
-    if (level != AI_NONE)                       /* may cam quan O */
-        snprintf(session.name[playerIndex(AI_MARK)], NAME_LEN, "%s", aiName(level));
-    askPlayerNames(level);
     soundPlay(SND_START);
     startGame();
     playMatch();
@@ -487,24 +504,6 @@ static int runMenu(const char *title, const char *const items[], int n) {
     showCursor(0);
     for (;;) {
         drawMenu(title, items, n, sel);
-        int key = readKey(0);
-        if (key == KEY_UP) { sel = (sel + n - 1) % n; soundPlay(SND_MENU); }
-        else if (key == KEY_DOWN) { sel = (sel + 1) % n; soundPlay(SND_MENU); }
-        else if (key == KEY_ENTER) return sel;
-        else if (key == KEY_ESC) return -1;
-    }
-}
-
-/* Sanh cho (menu chinh): phan tinh (logo, the thanh tich) ve 1 lan, moi lan doi muc chi ve lai
- * cac thanh chon. Phim giong runMenu: len/xuong chon, Enter dong y, Esc = -1. */
-static int runLobby(const char *const items[], int n) {
-    int sel = 0;
-    historyLoad();                              /* de the "Thanh tich" hien so van moi nhat */
-    clearScreen();
-    showCursor(0);
-    drawLobbyScreen();
-    for (;;) {
-        drawLobbyMenu(items, n, sel);
         int key = readKey(0);
         if (key == KEY_UP) { sel = (sel + n - 1) % n; soundPlay(SND_MENU); }
         else if (key == KEY_DOWN) { sel = (sel + 1) % n; soundPlay(SND_MENU); }
@@ -605,7 +604,8 @@ static int timeMenu(void) {
     }
 }
 
-/* New Game: chon che do choi, roi chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
+/* New Game: chon che do -> dat ten (2 nguoi: nguoi 1 roi nguoi 2; dau may: ten nguoi choi)
+ * -> chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
 static void newGameMenu(void) {
     const char *const items[] = { tr(S_MODE_2P), tr(S_MODE_AI_EASY), tr(S_MODE_AI_MEDIUM),
                                   tr(S_MODE_AI_HARD), tr(S_BACK) };
@@ -613,6 +613,8 @@ static void newGameMenu(void) {
     for (;;) {
         int sel = runMenu(tr(S_TITLE_NEW_GAME), items, 5);
         if (sel < 0 || sel > 3) return;         /* Quay lai / Esc */
+        prepareSession(levels[sel]);
+        askPlayerNames(levels[sel]);
         int limit = timeMenu();
         if (limit == 0) continue;
         newGame(levels[sel], limit);
@@ -620,22 +622,36 @@ static void newGameMenu(void) {
     }
 }
 
+/* Cot truyen chay ngay tren cua so sanh cho (cung 1 cua so, dat ten cung trong do), xong thi
+ * vong lap mainMenu hien lai sanh cho tren chinh cua so ay. */
+static void storyMenu(void) {
+    guiStoryRun(guiLobbyWindow());
+}
+
 void mainMenu(void) {
     for (;;) {
         /* tao lai moi lan: ngon ngu co the vua doi trong Cai dat */
-        const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
+        const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_STORY), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
-        switch (runLobby(items, 5)) {
+        int pick = guiLobbyRun(items, 6);        /* sanh cho do hoa (gui_lobby.c) */
+        if (pick != 1) {                         /* cac muc dung man console: an cua so do hoa */
+            guiLobbyHide();
+            consoleSyncFullscreen();             /* F11 o sanh cho / cot truyen cung doi console */
+            while (_kbhit()) _getch();
+        }
+        switch (pick) {
             case 0: newGameMenu(); break;
-            case 1: loadFromMenu(); break;
-            case 2: historyScreen(); break;
-            case 3: settingsScreen(); break;
+            case 1: storyMenu(); break;
+            case 2: loadFromMenu(); break;
+            case 3: historyScreen(); break;
+            case 4: settingsScreen(); break;
             default: return;
         }
     }
 }
 
 void out(void) {
+    guiLobbyShutdown();
     soundStop();
     setColor(7, 0);
     clearScreen();

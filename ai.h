@@ -28,3 +28,11 @@ const char *aiModeText(int level);      /* mo ta che do cho bang thong so */
 /* Chon nuoc di cho quan `me` (1 = X, -1 = O) theo muc `level`.
  * Luon tra ve 1 o TRONG (neu ban co con cho). Tra ve 0 neu ban co da day. */
 int aiChooseMove(int level, int me, int *row, int *col);
+
+/* Nhu tren nhung tren ban co bat ky (cot truyen: giay vo 30x20, ban 15x15...):
+ * cells[i * stride + j] = 0 / 1 (X) / -1 (O), rows x cols toi da AI_MAX_ROWS x AI_MAX_COLS.
+ * exactFive != 0: luat Gomoku chuan - chi dung 5 quan moi thang (hang >= 6 khong tinh). */
+#define AI_MAX_ROWS 30
+#define AI_MAX_COLS 30
+int aiChooseMoveGrid(int level, int me, const signed char *cells, int rows, int cols, int stride,
+                     int exactFive, int *row, int *col);

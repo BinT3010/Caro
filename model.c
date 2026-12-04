@@ -21,6 +21,7 @@ static struct { int r, c, mark; } hist[BOARD_SIZE * BOARD_SIZE];
 static int histLen;
 
 Settings settings = { 1, 60, { "Người chơi 1", "Người chơi 2" }, 0 /* LANG_VI */ };
+int appFullscreen = 1;     /* mac dinh mo toan man hinh; bien moi truong CARO_NO_FULLSCREEN de tat */
 
 /* ---------------- dong ho ---------------- */
 static time_t clockBegan;

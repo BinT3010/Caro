@@ -40,6 +40,11 @@ void clearScreen(void);
 void showCursor(int visible);
 void fixConsole(void);
 void resizeConsole(int width, int height);
+/* Toan man hinh cho console (chi console co dien conhost; trong Windows Terminal thi bo qua):
+ * phong font de khung SCREEN_W x SCREEN_H vua man hinh, bo vien, dat noi dung giua man hinh. */
+void consoleFullscreen(int on);
+void consoleSyncFullscreen(void);   /* ap dung appFullscreen (goi sau khi hien lai console) */
+void consolePollFullscreen(void);   /* goi luc cho phim: F11 do conhost tu xu ly -> sap xep lai */
 
 /* ---- man hinh choi ---- */
 void drawBoard(void);                 /* khung ban co */
@@ -61,8 +66,6 @@ void endMenuBorder(int row);
 void currPosHighlight(int mark);
 
 /* ---- menu & man hinh phu ---- */
-void drawLobbyScreen(void);           /* sanh cho: logo + the menu + the thanh tich (ve 1 lan; goi historyLoad truoc) */
-void drawLobbyMenu(const char *const items[], int n, int sel);   /* ve lai cac thanh chon cua sanh cho */
 void drawMenu(const char *title, const char *const items[], int n, int sel);   /* menu phu: Ván mới, Thời gian */
 void drawSettings(int sel);
 void drawHistory(int offset);
