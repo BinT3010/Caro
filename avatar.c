@@ -108,8 +108,8 @@ static void rect(int l, int t, int r, int b, COLORREF c) {
 /* ---------------- dac diem nhan vat ---------------- */
 enum { HS_SPIKY, HS_MESSY, HS_SIDE, HS_LONG, HS_PART, HS_SHORT, HS_OLD, HS_BUN, HS_FLAME, HS_FRINGE,
        HS_CAPHAIR, HS_TWIN, HS_SPIKY2, HS_SLICK, HS_NEAT, HS_FLATTOP, HS_CURLY, HS_WAVY };
-enum { EY_NORMAL, EY_HAPPY, EY_CLOSED, EY_SHARP, EY_ANGRY, EY_ONE };
-enum { MO_SMILE, MO_GRIN, MO_FLAT, MO_SMIRK, MO_SHOUT, MO_SMALL };
+enum { EY_NORMAL, EY_HAPPY, EY_CLOSED, EY_SHARP, EY_ANGRY, EY_ONE, EY_EVIL };   /* EY_EVIL: mat phan dien (hep, xech, phat sang, con nguoi doc) */
+enum { MO_SMILE, MO_GRIN, MO_FLAT, MO_SMIRK, MO_SHOUT, MO_SMALL, MO_SNEER };   /* MO_SNEER: nhech mep lo rang nanh */
 enum { OF_SCHOOL, OF_SHIRT, OF_JACKET, OF_BABA, OF_AODAI, OF_JERSEY, OF_COAT, OF_TRACK, OF_SAILOR,
        OF_SUIT, OF_GI, OF_SWEATER, OF_GOWN,
        OF_ARMOR, OF_ROBE, OF_LEATHER, OF_TUNIC, OF_APRON, OF_KNIGHT };   /* OF_KNIGHT: giap + ao khoac huy hieu (nhan vat chinh) */       /* giap, ao choang phap su, ao da, ao vai, tap de tho ren */
@@ -142,6 +142,7 @@ enum { OF_SCHOOL, OF_SHIRT, OF_JACKET, OF_BABA, OF_AODAI, OF_JERSEY, OF_COAT, OF
 #define A_QUIVER    0x4000000   /* ong ten sau vai */
 #define A_SWORDBACK 0x8000000   /* chuoi kiem nho sau vai */
 #define A_CIRCLET   0x10000000  /* vong bac tren tran gan ngoc xanh (hiep si tre) */
+#define A_HORNS     0x20000000  /* 2 sung cong tren mu giap (ky si ao den) */
 
 typedef struct {
     COLORREF skin, hair, iris, cloth, cloth2, accent, card;
@@ -160,39 +161,39 @@ typedef struct {
 static const Look LOOKS[CH_COUNT] = {
     /* skin, hair, iris, cloth, cloth2, accent, card, toc, mat, mieng, trang phuc, phu kien, so */
     [CH_YOU]      = { SKIN, BLACKH, RGB(60, 110, 190), STEEL, RGB(30, 64, 175), RGB(185, 28, 28), RGB(56, 189, 248),
-                      HS_SPIKY, EY_NORMAL, MO_SMIRK, OF_KNIGHT, A_SWORDBACK | A_CAPE | A_CIRCLET, 0 },
-    [CH_TI]       = { SKIN2, RGB(196, 140, 52), BROWN_I, RGB(96, 150, 70), RGB(150, 110, 60), RGB(220, 160, 60), RGB(250, 204, 21),
-                      HS_MESSY, EY_HAPPY, MO_GRIN, OF_TUNIC, A_BLUSH, 0 },
-    [CH_BA]       = { SKIN2, RGB(70, 52, 40), BROWN_I, RGB(110, 84, 60), RGB(70, 52, 38), RGB(150, 150, 160), RGB(161, 98, 7),
-                      HS_MESSY, EY_SHARP, MO_SMIRK, OF_LEATHER, A_STUBBLE | A_SCAR, 0 },
+                      HS_SPIKY, EY_SHARP, MO_SMIRK, OF_KNIGHT, A_SWORDBACK | A_CAPE | A_CIRCLET, 0 },
+    [CH_TI]       = { SKIN2, RGB(196, 140, 52), BROWN_I, RGB(140, 96, 56), RGB(90, 60, 34), RGB(220, 160, 60), RGB(250, 204, 21),
+                      HS_MESSY, EY_NORMAL, MO_GRIN, OF_LEATHER, A_HEADBAND, 0 },
+    [CH_BA]       = { RGB(214, 176, 140), RGB(52, 40, 32), RGB(214, 170, 40), RGB(96, 72, 52), RGB(60, 44, 30), RGB(150, 150, 160), RGB(120, 60, 24),
+                      HS_MESSY, EY_EVIL, MO_SNEER, OF_LEATHER, A_STUBBLE | A_SCAR | A_EARRING, 0 },
     [CH_HUNG]     = { RGB(236, 196, 156), RGB(226, 226, 226), BROWN_I, RGB(120, 76, 44), RGB(200, 190, 170), RGB(234, 88, 12), RGB(251, 146, 60),
                       HS_SHORT, EY_NORMAL, MO_SMILE, OF_APRON, A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
     [CH_LAM]      = { SKIN, RGB(40, 46, 90), RGB(80, 120, 220), RGB(37, 99, 235), RGB(30, 58, 138), RGB(147, 197, 253), RGB(96, 165, 250),
-                      HS_FRINGE, EY_NORMAL, MO_FLAT, OF_ROBE, A_HOOD, 0 },
-    [CH_KNIGHT]   = { SKIN, BLACKH, BROWN_I, DSTEEL, RGB(30, 30, 40), RGB(185, 28, 28), RGB(71, 85, 105),
-                      HS_SHORT, EY_SHARP, MO_FLAT, OF_ARMOR, A_HELMET | A_CAPE, 0 },
+                      HS_FRINGE, EY_SHARP, MO_FLAT, OF_ROBE, A_HOOD, 0 },
+    [CH_KNIGHT]   = { SKIN, BLACKH, BROWN_I, DSTEEL, RGB(30, 30, 40), RGB(185, 28, 28), RGB(127, 29, 29),
+                      HS_SHORT, EY_EVIL, MO_FLAT, OF_ARMOR, A_HELMET | A_HORNS | A_CAPE, 0 },
     [CH_ONGTU]    = { RGB(240, 200, 160), RGB(235, 235, 235), BROWN_I, RGB(120, 100, 76), RGB(90, 74, 56), RGB(160, 200, 120), RGB(163, 230, 53),
                       HS_OLD, EY_CLOSED, MO_SMILE, OF_ROBE, A_HOOD | A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
-    [CH_PHONG]    = { SKIN2, RGB(234, 70, 50), RGB(150, 60, 30), RGB(120, 40, 30), RGB(60, 30, 24), RGB(250, 204, 21), RGB(251, 146, 60),
-                      HS_FLAME, EY_ANGRY, MO_SHOUT, OF_LEATHER, A_SCAR | A_EARRING, 0 },
+    [CH_PHONG]    = { SKIN2, RGB(234, 70, 50), RGB(255, 90, 40), RGB(110, 34, 26), RGB(50, 24, 20), RGB(250, 204, 21), RGB(194, 65, 12),
+                      HS_FLAME, EY_EVIL, MO_SNEER, OF_LEATHER, A_SCAR | A_EARRING, 0 },
     [CH_MAI]      = { RGB(255, 232, 226), RGB(190, 236, 220), RGB(60, 170, 140), RGB(167, 243, 208), RGB(240, 253, 250), RGB(244, 114, 182), RGB(110, 231, 183),
                       HS_WAVY, EY_NORMAL, MO_SMILE, OF_GOWN, A_ELFEARS | A_FLOWERS | A_BLUSH, 0 },
-    [CH_LONG]     = { SKIN, RGB(200, 206, 216), RGB(56, 189, 248), RGB(90, 96, 104), RGB(60, 64, 72), RGB(148, 163, 184), RGB(148, 163, 184),
-                      HS_FRINGE, EY_SHARP, MO_FLAT, OF_LEATHER, A_WOLFEARS, 0 },
+    [CH_LONG]     = { SKIN, RGB(200, 206, 216), RGB(56, 189, 248), RGB(90, 96, 104), RGB(60, 64, 72), RGB(148, 163, 184), RGB(100, 116, 139),
+                      HS_FRINGE, EY_SHARP, MO_SNEER, OF_LEATHER, A_WOLFEARS | A_SCAR, 0 },
     [CH_QUANG]    = { SKIN2, BLACKH, BROWN_I, STEEL, RGB(120, 130, 146), RGB(185, 28, 28), RGB(74, 222, 128),
                       HS_SHORT, EY_NORMAL, MO_FLAT, OF_ARMOR, A_CAPE | A_MUSTACHE, 0 },
     [CH_THAO]     = { SKIN, RGB(30, 26, 36), BROWN_I, RGB(60, 110, 60), RGB(110, 80, 50), RGB(22, 101, 52), RGB(103, 232, 249),
-                      HS_LONG, EY_SHARP, MO_SMILE, OF_LEATHER, A_HOOD | A_QUIVER, 0 },
+                      HS_LONG, EY_SHARP, MO_SMIRK, OF_LEATHER, A_HOOD | A_QUIVER | A_SCAR, 0 },
     [CH_BAO]      = { SKIN2, BLACKH, BROWN_I, RGB(234, 196, 80), RGB(180, 140, 40), RGB(250, 204, 21), RGB(253, 224, 71),
-                      HS_SPIKY2, EY_NORMAL, MO_GRIN, OF_ARMOR, A_CAPE | A_HEADBAND, 0 },
+                      HS_SPIKY2, EY_SHARP, MO_GRIN, OF_ARMOR, A_CAPE | A_HEADBAND, 0 },
     [CH_IVAN]     = { RGB(250, 214, 190), RGB(230, 190, 110), RGB(70, 130, 200), RGB(130, 140, 156), RGB(90, 100, 116), RGB(59, 130, 246), RGB(96, 165, 250),
                       HS_FLATTOP, EY_NORMAL, MO_FLAT, OF_ARMOR, A_BEARD | A_MUSTACHE, 0 },
-    [CH_KHOI]     = { RGB(232, 214, 200), RGB(60, 56, 70), RGB(170, 60, 220), RGB(88, 28, 135), RGB(46, 16, 70), RGB(250, 204, 21), RGB(192, 132, 252),
-                      HS_SLICK, EY_SHARP, MO_SMIRK, OF_ROBE, A_WIZHAT | A_BEARD | A_MUSTACHE, 0 },
+    [CH_KHOI]     = { RGB(214, 196, 190), RGB(40, 34, 52), RGB(200, 90, 255), RGB(59, 7, 100), RGB(24, 6, 40), RGB(190, 160, 70), RGB(88, 28, 135),
+                      HS_SLICK, EY_EVIL, MO_SNEER, OF_ROBE, A_WIZHAT | A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
     [CH_KENJI]    = { SKIN, BLACKH, BROWN_I, RGB(30, 41, 59), RGB(203, 213, 225), RGB(220, 38, 38), RGB(248, 113, 113),
                       HS_BUN, EY_SHARP, MO_FLAT, OF_GI, A_SCAR, 0 },
     [CH_THIEN]    = { RGB(236, 204, 176), RGB(70, 64, 70), RGB(60, 110, 190), DSTEEL, RGB(30, 30, 40), RGB(250, 204, 21), RGB(56, 189, 248),
-                      HS_SHORT, EY_NORMAL, MO_SMILE, OF_ARMOR, A_STUBBLE | A_SCAR | A_WRINKLE | A_CAPE, 0 },
+                      HS_SHORT, EY_SHARP, MO_SMILE, OF_ARMOR, A_STUBBLE | A_SCAR | A_WRINKLE | A_CAPE, 0 },
     [CH_PRINCESS] = { RGB(255, 228, 214), RGB(30, 26, 36), RGB(120, 70, 50), RGB(244, 114, 182), RGB(250, 204, 21), RGB(250, 204, 21), RGB(249, 168, 212),
                       HS_LONG, EY_NORMAL, MO_SMILE, OF_GOWN, A_TIARA | A_EARRING | A_BLUSH, 0 },
     [CH_DRAGON]   = { RGB(200, 40, 34), RGB(120, 16, 20), RGB(250, 204, 21), RGB(200, 40, 34), RGB(240, 200, 150), RGB(251, 146, 60), RGB(239, 68, 68),
@@ -211,6 +212,7 @@ static void card(void) {
     COLORREF top, bot;
     if (gMode == AV_SHADOW) { top = RGB(71, 85, 105); bot = RGB(51, 65, 85); }
     else if (gMode == AV_DIM) { top = RGB(120, 124, 134); bot = RGB(86, 90, 102); }
+    else if (L_->eyes == EY_EVIL) { top = darker(L_->card, 0.25); bot = darker(L_->card, 0.75); }   /* phan dien: nen toi */
     else { top = lighter(L_->card, 0.55); bot = mixc(L_->card, RGB(30, 41, 59), 0.35); }
     for (int y = 0; y < AV_UH; y += 2) {        /* nen chuyen mau (khong qua M() de giu dung mau the) */
         HPEN op = (HPEN)SelectObject(g, GetStockObject(NULL_PEN));
@@ -220,8 +222,8 @@ static void card(void) {
         SelectObject(g, ob);
         SelectObject(g, op);
     }
-    if (gMode == AV_NORMAL) {                   /* vong tron trang tri */
-        COLORREF ring = lighter(L_->card, 0.7);
+    if (gMode == AV_NORMAL) {                   /* vong tron trang tri (phan dien: vang hao quang do/tim) */
+        COLORREF ring = L_->eyes == EY_EVIL ? lighter(L_->card, 0.25) : lighter(L_->card, 0.7);
         BeginPath(g); Ellipse(g, 20, 10, 180, 170); EndPath(g);
         HPEN pen = CreatePen(PS_SOLID, 6, ring);
         HGDIOBJ op = SelectObject(g, pen);
@@ -571,7 +573,19 @@ static void face(void) {
     }
 }
 
+static void oneEyeRaw(int cx, int cy, int kind);
+
+/* Ve 1 mat thu nho (EYE_K) quanh tam - mat vua phai, khong qua to kieu chibi. */
+#define EYE_K 0.78
 static void oneEye(int cx, int cy, int kind) {
+    SaveDC(g);
+    XFORM x = { (FLOAT)EYE_K, 0, 0, (FLOAT)EYE_K, (FLOAT)(cx * (1 - EYE_K)), (FLOAT)(cy * (1 - EYE_K)) };
+    ModifyWorldTransform(g, &x, MWT_LEFTMULTIPLY);
+    oneEyeRaw(cx, cy, kind);
+    RestoreDC(g, -1);
+}
+
+static void oneEyeRaw(int cx, int cy, int kind) {
     COLORREF dk = RGB(40, 30, 40), iris = L_->iris;
     switch (kind) {
         case EY_HAPPY: {
@@ -582,6 +596,17 @@ static void oneEye(int cx, int cy, int kind) {
         case EY_CLOSED: {
             POINT p[] = { { cx - 12, cy }, { cx - 6, cy + 7 }, { cx + 6, cy + 7 }, { cx + 12, cy } };
             curve(p, 4, dk, 4);
+            return;
+        }
+        case EY_EVIL: {                                          /* hep, xech len o duoi mat, iris phat sang, dong tu doc */
+            int d = cx < 100 ? 1 : -1;                           /* phia trong (gan mui) */
+            ell(cx - 18, cy - 12, cx + 18, cy + 12, darker(L_->skin, 0.3), darker(L_->skin, 0.3), 0);   /* quang tham */
+            POINT w[4] = { { cx - 15 * d, cy - 6 }, { cx, cy - 8 }, { cx + 14 * d, cy + 2 }, { cx, cy + 6 } };
+            poly(w, 4, RGB(250, 236, 220), dk, 2);
+            ell(cx - 7, cy - 8, cx + 7, cy + 6, lighter(iris, 0.2), darker(iris, 0.4), 2);
+            circ(cx, cy - 1, 3, lighter(iris, 0.6));
+            ell(cx - 2, cy - 7, cx + 2, cy + 5, RGB(10, 4, 8), RGB(10, 4, 8), 0);
+            seg(cx - 16 * d, cy - 8, cx + 15 * d, cy + 0, dk, 5);   /* mi tren nang, xech */
             return;
         }
         case EY_SHARP: {
@@ -619,7 +644,15 @@ static void eyesAndBrows(void) {
         oneEye(124, 114, k == EY_ANGRY ? EY_NORMAL : k);
     }
     int bw = L_->hairStyle == HS_OLD || L_->hairStyle == HS_FLATTOP ? 7 : 5;
-    if (k == EY_ANGRY) {
+    if (k == EY_EVIL) {                                  /* long may xech manh, day */
+        POINT l[4] = { { 54, 84 }, { 92, 100 }, { 90, 106 }, { 56, 92 } };
+        POINT r[4] = { { 146, 84 }, { 108, 100 }, { 110, 106 }, { 144, 92 } };
+        poly(l, 4, bc, bc, 0);
+        poly(r, 4, bc, bc, 0);
+    } else if (k == EY_SHARP) {                          /* long may thang, hoi nhuong -> quyet doan */
+        seg(60, 92, 90, 96, bc, 5);
+        seg(140, 92, 110, 96, bc, 5);
+    } else if (k == EY_ANGRY) {
         seg(60, 86, 88, 96, bc, 6);
         seg(140, 86, 112, 96, bc, 6);
     } else if (L_->hairStyle == HS_OLD) {               /* long may bac ram */
@@ -689,6 +722,13 @@ static void noseAndMouth(void) {
             ell(92, 156, 108, 167, RGB(240, 110, 120), 0, 0);
             break;
         }
+        case MO_SNEER: {                                         /* nhech 1 ben, lo rang nanh */
+            POINT p[] = { { 86, 150 }, { 96, 152 }, { 108, 150 }, { 118, 142 } };
+            curve(p, 4, dk, 3);
+            POINT f[3] = { { 106, 150 }, { 112, 148 }, { 110, 158 } };
+            poly(f, 3, RGB(255, 255, 250), RGB(150, 140, 140), 1);
+            break;
+        }
         case MO_SMALL: {
             POINT p[] = { { 94, 150 }, { 97, 154 }, { 103, 154 }, { 106, 150 } };
             curve(p, 4, dk, 3);
@@ -703,7 +743,7 @@ static void noseAndMouth(void) {
         blob(r, 7, mc, EDGE(mc), 2);
     }
     if (L_->acc & A_BEARD) {
-        COLORREF bc = RGB(245, 245, 245);
+        COLORREF bc = L_->hairStyle == HS_OLD ? RGB(245, 245, 245) : lighter(L_->hair, 0.12);
         POINT b[] = { { 66, 140 }, { 70, 180 }, { 90, 218 }, { 100, 222 }, { 110, 218 }, { 130, 180 }, { 134, 140 },
                       { 118, 160 }, { 82, 160 }, { 66, 140 } };
         blob(b, 10, bc, RGB(190, 190, 195), LW);
@@ -953,8 +993,15 @@ static void headwear(void) {
         ell(64, 98, 88, 110, RGB(239, 68, 68), RGB(239, 68, 68), 0);   /* mat do */
         ell(112, 98, 136, 110, RGB(239, 68, 68), RGB(239, 68, 68), 0);
         for (int k = 0; k < 4; k++) seg(70 + k * 20, 128, 70 + k * 20, 160, darker(hc, 0.35), 3);   /* lo tho */
-        POINT plume[] = { { 100, 8 }, { 130, -10 }, { 170, 0 }, { 196, 30 } };
-        curve(plume, 4, L_->accent, 12);                         /* chom long do */
+        if (a & A_HORNS) {                                       /* sung cong vut len 2 ben mu */
+            POINT hl[] = { { 40, 60 }, { 14, 40 }, { 6, 6 }, { 20, 20 }, { 34, 38 }, { 52, 48 } };
+            POINT hr[] = { { 160, 60 }, { 186, 40 }, { 194, 6 }, { 180, 20 }, { 166, 38 }, { 148, 48 } };
+            poly(hl, 6, RGB(230, 220, 196), RGB(120, 100, 76), LW);
+            poly(hr, 6, RGB(230, 220, 196), RGB(120, 100, 76), LW);
+        } else {
+            POINT plume[] = { { 100, 8 }, { 130, -10 }, { 170, 0 }, { 196, 30 } };
+            curve(plume, 4, L_->accent, 12);                     /* chom long do */
+        }
     }
     if (a & A_CROWN) {
         POINT cr[] = { { 50, 54 }, { 50, 20 }, { 70, 36 }, { 85, 8 }, { 100, 30 }, { 115, 8 }, { 130, 36 }, { 150, 20 },
@@ -971,8 +1018,9 @@ static void headwear(void) {
 static void accessories(void) {
     unsigned a = L_->acc;
     if (a & A_EARRING) {
-        circ(46, 134, 5, L_->hairStyle == HS_WAVY ? RGB(250, 204, 21) : RGB(244, 114, 182));
-        circ(154, 134, 5, L_->hairStyle == HS_WAVY ? RGB(250, 204, 21) : RGB(244, 114, 182));
+        COLORREF ec = (L_->hairStyle == HS_WAVY || L_->eyes == EY_EVIL) ? RGB(250, 204, 21) : RGB(244, 114, 182);   /* phan dien: khuyen vang */
+        circ(46, 134, 5, ec);
+        circ(154, 134, 5, ec);
     }
     if (a & A_SCARF) {
         POINT s1[] = { { 70, 172 }, { 130, 172 }, { 136, 196 }, { 64, 196 } };

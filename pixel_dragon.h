@@ -6,3 +6,12 @@
  * Tra ve mang W x H diem 0xAARRGGBB (alpha 0 = trong suot, 0xFF = hien) - goi free() khi xong;
  * (*ox, *oy) = vi tri goc toa do thiet ke (0, 0) trong sprite. NULL neu loi. */
 unsigned *pixelDragonRender(double kv, int bladeY, int *w, int *h, int *ox, int *oy);
+
+/* Tu the cua rong (0..1): rise = ngoi day (0 nam guc dau len chu), eye = mo mat, jaw = ha ham,
+ * fire = do dai hoi lua, wing = dang canh (0 = cup). */
+typedef struct { double rise, eye, jaw, fire, wing; } DragonPose;
+/* Chu ky 4 giay: ngu -> mo mat -> ngoi day -> phun lua -> nam ngu lai. t tinh bang giay (lap lai). */
+#define DRAGON_CYCLE 4.0
+void dragonPoseAt(double t, DragonPose *p);
+/* Nhu pixelDragonRender nhung ve theo tu the p (kich thuoc / goc sprite giong het moi tu the). */
+unsigned *pixelDragonRenderPose(double kv, int bladeY, const DragonPose *p, int *w, int *h, int *ox, int *oy);

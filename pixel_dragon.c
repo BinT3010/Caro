@@ -135,11 +135,31 @@ static void spike(int x0, int y0, int x1, int y1, int tx, int ty) {
     seg(x0 + (tx - x0) / 3, y0 + (ty - y0) / 3, tx, ty, RGB(170, 50, 44), 1);
 }
 
+static const DragonPose *P;              /* tu the dang ve */
+#define PI_ 3.14159265358979
+
+/* Bien doi them (nhan trai) quanh diem (px, py): xoay deg do / co gian sx, sy. */
+static void xfRotate(double px, double py, double deg) {
+    double a = deg * PI_ / 180, c = cos(a), s = sin(a);
+    XFORM x = { (FLOAT)c, (FLOAT)s, (FLOAT)-s, (FLOAT)c, (FLOAT)(px - px * c + py * s), (FLOAT)(py - px * s - py * c) };
+    ModifyWorldTransform(dc, &x, MWT_LEFTMULTIPLY);
+}
+static void xfScale(double px, double py, double sx, double sy) {
+    XFORM x = { (FLOAT)sx, 0, 0, (FLOAT)sy, (FLOAT)(px * (1 - sx)), (FLOAT)(py * (1 - sy)) };
+    ModifyWorldTransform(dc, &x, MWT_LEFTMULTIPLY);
+}
+#define HEAD_PIVOT_X 110                     /* goc co (xoay dau + co khi gac dau ngu) */
+#define HEAD_PIVOT_Y 150
+static double headAngle(void) { return -54.0 * (1 - P->rise); }
+static void wingFold(double px, double py) { xfScale(px, py, 0.55 + 0.45 * P->wing, 0.22 + 0.78 * P->wing); }
+
 static void dragonVector(int bladeY) {
     SaveDC(dc);
     const COLORREF hiR = RGB(236, 92, 70), midR = RGB(176, 30, 30), loR = RGB(84, 10, 14);
 
     /* ---- canh xa (sau than, toi hon) ---- */
+    SaveDC(dc);
+    wingFold(150, 112);                            /* canh cup lai khi ngu */
     POINT farWing[] = { { 150, 112 },
                         { 164, 84 }, { 180, 58 }, { 196, 40 },
                         { 196, 40 }, { 194, 18 }, { 200, -4 },
@@ -149,6 +169,7 @@ static void dragonVector(int bladeY) {
     seg(150, 112, 196, 40, RGB(110, 22, 24), 6);
     seg(196, 40, 200, -4, RGB(110, 22, 24), 3);
     seg(196, 40, 236, -18, RGB(110, 22, 24), 3);
+    RestoreDC(dc, -1);
 
     /* ---- duoi cuon xuong canh phai chu O ---- */
     POINT tail[] = { { 254, 138 },
@@ -172,6 +193,8 @@ static void dragonVector(int bladeY) {
     polyF(spade, 6, RGB(120, 16, 20), DR_DARK, 3);
 
     /* ---- canh gan: canh doi lon dang len, mang chuyen sang o mep (nguoc sang) ---- */
+    SaveDC(dc);
+    wingFold(168, 118);
     POINT wing[] = { { 168, 118 },
                      { 186, 96 }, { 202, 82 }, { 214, 68 },
                      { 222, 54 }, { 230, 40 }, { 236, 24 },
@@ -195,6 +218,7 @@ static void dragonVector(int bladeY) {
     ell(229, 17, 243, 31, RGB(156, 34, 32), DR_DARK, 2);                        /* khop co tay */
     POINT thumb[] = { { 234, 18 }, { 228, 6 }, { 224, -2 }, { 230, -8 }, { 234, 0 }, { 238, 8 }, { 240, 18 } };
     shade3(thumb, 7, RGB(250, 240, 214), RGB(206, 190, 156), RGB(120, 96, 64), -8, 18, 2);
+    RestoreDC(dc, -1);
 
     /* ---- dui sau (sau than) ---- */
     POINT thigh[] = { { 214, 132 }, { 240, 114 }, { 278, 130 }, { 270, 164 },
@@ -228,6 +252,8 @@ static void dragonVector(int bladeY) {
     talon(236, 184, 14, -1); talon(248, 186, 15, -1); talon(260, 184, 13, 1);
 
     /* ---- co cong chu S, vay bung kem phia truoc ---- */
+    SaveDC(dc);
+    xfRotate(HEAD_PIVOT_X, HEAD_PIVOT_Y, headAngle());
     POINT neck[] = { { 104, 158 },
                      { 84, 132 }, { 70, 106 }, { 66, 84 },
                      { 72, 72 }, { 82, 66 }, { 92, 64 },
@@ -250,6 +276,7 @@ static void dragonVector(int bladeY) {
         int x = 90 + i * 14, y = 70 + i * 10;
         spike(x - 2, y + 6, x + 8, y + 10, x + 12, y - 6);
     }
+    RestoreDC(dc, -1);
 
     /* ---- 2 chan truoc vuon xuong quap lay luoi kiem (bladeY: tam luoi kiem) ---- */
     for (int leg = 0; leg < 2; leg++) {
@@ -275,6 +302,8 @@ static void dragonVector(int bladeY) {
     POINT armHi[] = { { 118, 134 }, { 130, 128 }, { 146, 130 }, { 152, 142 } };
     curveP(armHi, 4, RGB(250, 140, 110), 2);
 
+    SaveDC(dc);
+    xfRotate(HEAD_PIVOT_X, HEAD_PIVOT_Y, headAngle());
     /* ---- sung (sau dau) ---- */
     POINT horn2[] = { { 78, 46 }, { 92, 28 }, { 108, 14 }, { 126, 2 }, { 114, 20 }, { 100, 36 }, { 88, 54 } };
     shade3(horn2, 7, RGB(214, 200, 168), RGB(160, 136, 100), RGB(96, 76, 52), 2, 54, 2);
@@ -287,11 +316,15 @@ static void dragonVector(int bladeY) {
     }
 
     /* ---- ham duoi (ha xuong, dang gam) ---- */
+    SaveDC(dc);
+    xfRotate(84, 86, 20.0 * (1 - P->jaw));          /* ngam mieng: ham duoi xoay len sat so */
     POINT jaw[] = { { 84, 82 },
                     { 62, 88 }, { 36, 96 }, { 14, 102 },
                     { 6, 104 }, { 8, 110 }, { 16, 110 },
                     { 40, 106 }, { 62, 100 }, { 84, 90 } };
     shade3(jaw, 10, RGB(206, 48, 40), RGB(150, 24, 26), RGB(80, 10, 14), 82, 110, 3);
+    RestoreDC(dc, -1);
+    if (P->jaw > 0.15) {                             /* mieng mo: long mieng, luoi, rang */
     POINT mouth[] = { { 76, 74 }, { 50, 74 }, { 26, 74 }, { 8, 72 },
                       { 10, 86 }, { 12, 98 }, { 16, 100 },
                       { 40, 94 }, { 62, 88 }, { 80, 82 } };
@@ -305,6 +338,7 @@ static void dragonVector(int bladeY) {
         int jy = 101 - (x - 12) * 12 / 54;
         POINT t2[3] = { { x + 2, jy }, { x + 7, jy - 1 }, { x + 4, jy - len + 2 } };
         polyF(t2, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
+    }
     }
 
     /* ---- so tren: mom dai, go may nang ---- */
@@ -324,12 +358,17 @@ static void dragonVector(int bladeY) {
     SelectObject(dc, orp);
     DeleteObject(rp);
     /* go may + mat vang phat sang, dong tu khe */
-    for (int i = 4; i >= 1; i--) disc(60, 54, 6 + i * 3, mix(RGB(150, 30, 26), RGB(255, 190, 60), 0.18 * (5 - i)));
-    POINT eye[] = { { 50, 56 }, { 56, 49 }, { 66, 48 }, { 72, 54 }, { 66, 60 }, { 56, 60 } };
-    polyF(eye, 6, RGB(255, 214, 64), RGB(120, 60, 10), 1);
-    POINT pupil[] = { { 61, 48 }, { 63, 54 }, { 61, 60 }, { 59, 54 } };
-    polyF(pupil, 4, RGB(20, 6, 6), RGB(20, 6, 6), 0);
-    disc(66, 51, 1.4, RGB(255, 255, 230));
+    if (P->eye >= 0.5) {                             /* mat mo: phat sang vang */
+        for (int i = 4; i >= 1; i--) disc(60, 54, 6 + i * 3, mix(RGB(150, 30, 26), RGB(255, 190, 60), 0.18 * (5 - i) * P->eye));
+        POINT eye[] = { { 50, 56 }, { 56, 49 }, { 66, 48 }, { 72, 54 }, { 66, 60 }, { 56, 60 } };
+        polyF(eye, 6, RGB(255, 214, 64), RGB(120, 60, 10), 1);
+        POINT pupil[] = { { 61, 48 }, { 63, 54 }, { 61, 60 }, { 59, 54 } };
+        polyF(pupil, 4, RGB(20, 6, 6), RGB(20, 6, 6), 0);
+        disc(66, 51, 1.4, RGB(255, 255, 230));
+    } else {                                         /* mat nham: mi khep cong */
+        POINT lid[] = { { 50, 54 }, { 58, 58 }, { 66, 58 }, { 72, 54 } };
+        curveP(lid, 4, RGB(60, 8, 10), 3);
+    }
     POINT brow[] = { { 44, 48 }, { 54, 40 }, { 70, 40 }, { 82, 46 }, { 70, 45 }, { 56, 45 } };
     polyF(brow, 6, RGB(110, 16, 20), DR_DARK, 2);
     POINT nos[] = { { 10, 58 }, { 16, 55 }, { 20, 58 }, { 14, 60 } };
@@ -339,6 +378,9 @@ static void dragonVector(int bladeY) {
     spike(98, 60, 100, 50, 114, 50);
 
     /* ---- hoi lua tu mieng ---- */
+    if (P->fire > 0.02) {
+    SaveDC(dc);
+    xfScale(8, 90, P->fire * 2.4, 0.7 + 0.5 * P->fire);   /* hoi lua dai */
     POINT fire[] = { { 8, 86 }, { -14, 76 }, { -34, 82 }, { -58, 70 },
                      { -50, 86 }, { -70, 94 }, { -46, 98 },
                      { -28, 104 }, { -12, 98 }, { 8, 94 } };
@@ -346,6 +388,28 @@ static void dragonVector(int bladeY) {
     POINT core[] = { { 6, 90 }, { -12, 84 }, { -30, 88 }, { -42, 88 }, { -28, 94 }, { -12, 96 }, { 6, 92 } };
     blob(core, 7, RGB(255, 248, 210), RGB(255, 248, 210), 0);
     RestoreDC(dc, -1);
+    }
+    RestoreDC(dc, -1);                               /* het nhom dau */
+    RestoreDC(dc, -1);
+}
+
+static double smooth(double a, double b, double t) {   /* 0 -> 1 muot khi t di tu a toi b */
+    if (t <= a) return 0;
+    if (t >= b) return 1;
+    double x = (t - a) / (b - a);
+    return x * x * (3 - 2 * x);
+}
+
+void dragonPoseAt(double t, DragonPose *p) {
+    t = fmod(t, DRAGON_CYCLE);
+    if (t < 0) t += DRAGON_CYCLE;
+    /* 0-1.4 ngu | 1.4-1.6 mo mat | 1.6-2.1 ngoi day | 2.1-3.1 phun lua | 3.1-3.3 tat lua | 3.3-3.8 nam xuong */
+    p->eye = smooth(1.4, 1.6, t) * (1 - smooth(3.6, 3.8, t));
+    p->rise = smooth(1.6, 2.1, t) * (1 - smooth(3.3, 3.8, t));
+    p->wing = p->rise;
+    p->jaw = smooth(2.1, 2.25, t) * (1 - smooth(3.1, 3.3, t));
+    p->fire = smooth(2.15, 2.4, t) * (1 - smooth(3.0, 3.2, t));
+    if (p->fire > 0) p->fire *= 0.92 + 0.08 * sin(t * 37);   /* lua phap phong */
 }
 
 
@@ -369,6 +433,12 @@ static unsigned nearestPal(int r, int g, int b) {
 }
 
 unsigned *pixelDragonRender(double kv, int bladeY, int *w, int *h, int *ox, int *oy) {
+    static const DragonPose full = { 1, 1, 1, 1, 1 };
+    return pixelDragonRenderPose(kv, bladeY, &full, w, h, ox, oy);
+}
+
+unsigned *pixelDragonRenderPose(double kv, int bladeY, const DragonPose *pose, int *w, int *h, int *ox, int *oy) {
+    P = pose;
     int W = (int)ceil((PD_X1 - PD_X0) * kv), H = (int)ceil((PD_Y1 - PD_Y0) * kv);
     int bw = W * PD_SS, bh = H * PD_SS;
     BITMAPINFO bi;

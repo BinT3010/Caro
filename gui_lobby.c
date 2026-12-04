@@ -590,8 +590,12 @@ static void drawCastleLife(void) {
 
 /* ================= chu CARO + kiem (pixel art) ================= */
 static unsigned char titleMask[VH][VW];
-static unsigned *drSpr;                          /* sprite rong pixel (0xAARRGGBB) */
-static int drW, drH, drX, drY;                   /* kich thuoc + goc tren-trai tren khung */
+#define DR_FRAMES 32                             /* 32 khung / chu ky 4 giay (8 hinh/giay: dung chat pixel art) */
+static unsigned *drFrame[DR_FRAMES];             /* sprite rong pixel theo tung tu the (0xAARRGGBB) */
+static int drSleep[DR_FRAMES];                   /* khung dang ngu (ve "z z") */
+static unsigned *drSpr;                          /* khung dang hien */
+static int drW, drH, drX, drY, drOX, drOY;       /* kich thuoc, goc tren-trai tren khung, goc toa do thiet ke */
+static double drKv;
 static int titleW, titleH;
 static int letterL[4], letterR[4];               /* mep trai / phai tung chu (toa do trong mat na) */
 
@@ -697,13 +701,24 @@ static void drawTitle(void) {
             }
     /* kiem dam ngang: luon ra sau chu A va O (ve lai 2 chu do len tren luoi) */
     int cy = oy + (top + bot) / 2 + 1;
-    if (!drSpr) {                                 /* tao rong 1 lan: be ngang ~ chu "RO", mep tren chu = y 182 thiet ke */
+    if (!drFrame[0]) {                            /* tao 32 tu the 1 lan: be ngang ~ chu "RO", mep tren chu = y 182 */
         double kv = (letterR[3] - letterL[2] + 1) / 240.0;
-        int bladeY = 182 + (int)((cy - (oy + top)) / kv), sox, soy;
-        drSpr = pixelDragonRender(kv, bladeY, &drW, &drH, &sox, &soy);
+        int bladeY = 182 + (int)((cy - (oy + top)) / kv), sox = 0, soy = 0;
+        for (int f = 0; f < DR_FRAMES; f++) {
+            DragonPose ps;
+            dragonPoseAt(f * DRAGON_CYCLE / DR_FRAMES, &ps);
+            drFrame[f] = pixelDragonRenderPose(kv, bladeY, &ps, &drW, &drH, &sox, &soy);
+            drSleep[f] = ps.rise < 0.05 && ps.eye < 0.5;
+        }
+        drKv = kv;
+        drOX = sox;
+        drOY = soy;
         drX = ox + letterL[2] - (int)(40 * kv) - sox;
         drY = oy + top - (int)(182 * kv) - soy;
     }
+    /* theo dong ho he thong (khong theo so nhip timer, vi timer Windows tre ~15 ms) -> dung 4 giay / chu ky */
+    int fr = (int)((GetTickCount() % (DWORD)(DRAGON_CYCLE * 1000)) / (DWORD)(DRAGON_CYCLE * 1000 / DR_FRAMES)) % DR_FRAMES;
+    drSpr = drFrame[fr];
     drawSword(ox - 26, ox + titleW + 16, cy);
     for (int L = 1; L <= 3; L += 2)
         for (int j = cy - 4; j <= cy + 3; j++)
@@ -719,6 +734,18 @@ static void drawTitle(void) {
                 unsigned c = drSpr[j * drW + i];
                 if (c >> 24) pset(drX + i, drY + j, c & 0xFFFFFF);
             }
+    if (drSpr && drSleep[fr]) {                   /* ngu: chu "z" pixel bay len tu dau rong */
+        static const char *Z[2][5] = { { "###", "..#", ".#.", "#..", "###" }, { "####", "...#", "..#.", ".#..", "####" } };
+        int hx = drX + drOX - (int)(6 * drKv), hy = drY + drOY + (int)(84 * drKv);
+        for (int k = 0; k < 2; k++) {
+            int ph = (int)((tick + k * 9) % 18), zx = hx - k * 7 - ph / 3, zy = hy - k * 8 - ph;
+            int big = k == 1, rows = 5, cols = big ? 4 : 3;
+            unsigned zc = mixx(RGBX(230, 236, 255), pget(zx, zy), ph / 30.0);
+            for (int r = 0; r < rows; r++)
+                for (int c2 = 0; c2 < cols; c2++)
+                    if (Z[big][r][c2] == '#') pset(zx + c2, zy + r, zc);
+        }
+    }
     for (int j = 0; j < titleH; j++)              /* chu R ve lai tren rong, tru dai luoi kiem (cho mong quap) */
         for (int i = letterL[2]; i <= letterR[2]; i++)
             if (titleMask[j][i] && (oy + j < cy - 3 || oy + j > cy + 2)) {
@@ -1159,7 +1186,7 @@ void guiLobbyShutdown(void) {
     fbBmp = NULL;
     free(bg);
     bg = NULL;
-    free(drSpr);
+    for (int f = 0; f < DR_FRAMES; f++) { free(drFrame[f]); drFrame[f] = NULL; }
     drSpr = NULL;
     for (int a = 0; a < SH_SIZES; a++) for (int k = 0; k < SH_FR; k++) { free(shFrame[a][k].m); shFrame[a][k].m = NULL; }
     HFONT all[] = { fText, fSmall };
