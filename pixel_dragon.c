@@ -153,15 +153,16 @@ static void xfScale(double px, double py, double sx, double sy) {
 }
 #define HEAD_PIVOT_X 110                     /* goc co (xoay dau + co khi gac dau ngu) */
 #define HEAD_PIVOT_Y 150
-/* Luc ngu (rise = 0): dau ha xuong nam ngang, cam ty len chu (mep tren chu = y 182), mat ngang chu "RO";
- * co thu ngan lai sat vai. Ngoi day (rise = 1): tu the goc. */
-#define SLEEP_DX 52.0
-#define SLEEP_DY 150.0
+/* Luc ngu (rise = 0): dau nam NGANG tren mep tren chu "RO" (mep tren chu = y 182): cam ty len dinh chu,
+ * mom o chu R, gay o chu O, chu R-O lo nguyen ben duoi; dau to hon chut cho trai het "RO". Ngoi day: tu the goc. */
+#define SLEEP_DX 65.0                    /* dua mom tu x ~ 0 sang chu R */
+#define SLEEP_DY 86.0                    /* day ham (ngam mieng, y ~ 96) xuong dung mep tren chu */
+#define SLEEP_SCALE 1.15
 static void headTransform(void) {
     double k = 1 - P->rise;
     XFORM t = { 1, 0, 0, 1, (FLOAT)(SLEEP_DX * k), (FLOAT)(SLEEP_DY * k) };
     ModifyWorldTransform(dc, &t, MWT_LEFTMULTIPLY);
-    xfRotate(60, 70, 6.0 * k);                   /* mom hoi chuc xuong */
+    xfScale(52, 70, 1 + (SLEEP_SCALE - 1) * k, 1 + (SLEEP_SCALE - 1) * k);
 }
 static void neckTransform(void) {
     double k = 1 - P->rise;

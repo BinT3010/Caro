@@ -740,7 +740,7 @@ static void drawTitle(void) {
             }
     if (drSpr && drSleep[fr]) {                   /* ngu: chu "z" pixel bay len tu dau rong */
         static const char *Z[2][5] = { { "###", "..#", ".#.", "#..", "###" }, { "####", "...#", "..#.", ".#..", "####" } };
-        int hx = drX + drOX + (int)(84 * drKv), hy = drY + drOY + (int)(122 * drKv);
+        int hx = drX + drOX + (int)(96 * drKv), hy = drY + drOY + (int)(104 * drKv);
         for (int k = 0; k < 2; k++) {
             int ph = (int)((tick + k * 9) % 18), zx = hx - k * 7 - ph / 3, zy = hy - k * 8 - ph;
             int big = k == 1, rows = 5, cols = big ? 4 : 3;
