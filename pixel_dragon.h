@@ -9,7 +9,7 @@ unsigned *pixelDragonRender(double kv, int bladeY, int *w, int *h, int *ox, int 
 
 /* Tu the cua rong (0..1): rise = ngoi day (0 nam guc dau len chu), eye = mo mat, jaw = ha ham,
  * fire = do dai hoi lua, wing = dang canh (0 = cup). */
-typedef struct { double rise, eye, jaw, fire, wing; } DragonPose;
+typedef struct { double rise, eye, jaw, fire, wing, flick; } DragonPose;   /* flick: pha chap chon cua lua */
 /* Chu ky 4 giay: ngu -> mo mat -> ngoi day -> phun lua -> nam ngu lai. t tinh bang giay (lap lai). */
 #define DRAGON_CYCLE 4.0
 void dragonPoseAt(double t, DragonPose *p);

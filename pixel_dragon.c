@@ -15,8 +15,8 @@
 #include "pixel_dragon.h"
 
 #define PD_SS 4                       /* ve vector gap 4 lan moi diem pixel */
-#define PD_X0 (-80)                   /* bien thiet ke cua sprite */
-#define PD_Y0 (-50)
+#define PD_X0 (-330)                  /* bien thiet ke cua sprite (rong ve ben trai cho hoi lua dai) */
+#define PD_Y0 (-130)                  /* cao them cho lua boc len khong bi cat */
 #define PD_X1 360
 #define PD_Y1 320
 
@@ -403,17 +403,38 @@ static void dragonVector(int bladeY) {
     spike(96, 70, 102, 60, 118, 64);
     spike(98, 60, 100, 50, 114, 50);
 
-    /* ---- hoi lua tu mieng ---- */
+    /* ---- hoi lua tu mieng: luong lua hinh non lon dan, 4 lop (do sam -> cam -> vang -> loi trang), mep
+     *      lua gon song chap chon, dau lua tua ra nhieu luoi; them tan lua ban ra quanh ---- */
     if (P->fire > 0.02) {
-    SaveDC(dc);
-    xfScale(8, 90, P->fire * 2.4, 0.7 + 0.5 * P->fire);   /* hoi lua dai */
-    POINT fire[] = { { 8, 86 }, { -14, 76 }, { -34, 82 }, { -58, 70 },
-                     { -50, 86 }, { -70, 94 }, { -46, 98 },
-                     { -28, 104 }, { -12, 98 }, { 8, 94 } };
-    shade3(fire, 10, RGB(255, 226, 120), RGB(255, 140, 40), RGB(220, 60, 24), 70, 104, 0);
-    POINT core[] = { { 6, 90 }, { -12, 84 }, { -30, 88 }, { -42, 88 }, { -28, 94 }, { -12, 96 }, { 6, 92 } };
-    blob(core, 7, RGB(255, 248, 210), RGB(255, 248, 210), 0);
-    RestoreDC(dc, -1);
+        static const COLORREF FC[4] = { RGB(200, 40, 20), RGB(250, 110, 30), RGB(255, 200, 70), RGB(255, 248, 214) };
+        static const double FW[4] = { 1.0, 0.74, 0.48, 0.24 }, FL[4] = { 1.0, 0.9, 0.72, 0.5 };
+        double len = 310 * P->fire, spread = 58 * P->fire, ph = P->flick;
+        for (int layer = 0; layer < 4; layer++) {
+            POINT pt[2 * 25];
+            int n = 24;
+            for (int i = 0; i <= n; i++) {
+                double t = (double)i / n, L = len * FL[layer];
+                double half = (5 + spread * pow(t, 0.75)) * FW[layer] * (1 + 0.18 * sin(t * 13 + ph + layer));
+                if (t > 0.7) half *= 1 - 0.85 * pow((t - 0.7) / 0.3, 1.5);   /* dau lua thu nhon dan */
+                double x = 8 - L * t, cy = 90 - 14 * t * t;       /* luong lua hoi boc len */
+                pt[i].x = (LONG)x;
+                pt[i].y = (LONG)(cy - half - 6 * sin(t * 9 + ph * 1.7) * t);
+                pt[2 * n + 1 - i].x = (LONG)(x + 6 * t);
+                pt[2 * n + 1 - i].y = (LONG)(cy + half + 5 * sin(t * 11 - ph) * t);
+            }
+            polyF(pt, 2 * n + 2, FC[layer], FC[layer], 0);
+        }
+        for (int k = 0; k < 4; k++) {                           /* luoi lua tua ra o dau */
+            double a = ph * 0.7 + k * 1.9, bx = 8 - len * (0.82 + 0.05 * k), by = 90 - 14 * 0.8 + (k - 1.5) * spread * 0.55;
+            POINT tg[3] = { { (LONG)bx, (LONG)(by - 8) }, { (LONG)(bx - 40 * P->fire - 14 * sin(a)), (LONG)(by + 10 * cos(a)) },
+                            { (LONG)bx, (LONG)(by + 8) } };
+            polyF(tg, 3, FC[k % 2], FC[k % 2], 0);
+        }
+        for (int k = 0; k < 14; k++) {                          /* tan lua ban ra */
+            double t = fmod(k * 0.137 + ph * 0.05, 1.0), x = 8 - len * (0.3 + 0.75 * t);
+            double y = 90 - 14 * t + sin(k * 2.3 + ph) * spread * (0.7 + 0.5 * t);
+            disc(x, y, 3 + (k % 3), k % 2 ? RGB(255, 200, 70) : RGB(250, 110, 30));
+        }
     }
     RestoreDC(dc, -1);                               /* het nhom dau */
     RestoreDC(dc, -1);
@@ -435,7 +456,8 @@ void dragonPoseAt(double t, DragonPose *p) {
     p->wing = p->rise;
     p->jaw = smooth(2.1, 2.25, t) * (1 - smooth(3.1, 3.3, t));
     p->fire = smooth(2.15, 2.4, t) * (1 - smooth(3.0, 3.2, t));
-    if (p->fire > 0) p->fire *= 0.92 + 0.08 * sin(t * 37);   /* lua phap phong */
+    if (p->fire > 0) p->fire *= 0.94 + 0.06 * sin(t * 37);   /* lua phap phong */
+    p->flick = t * 23.0;                                        /* mep lua chap chon theo thoi gian */
 }
 
 
@@ -459,7 +481,7 @@ static unsigned nearestPal(int r, int g, int b) {
 }
 
 unsigned *pixelDragonRender(double kv, int bladeY, int *w, int *h, int *ox, int *oy) {
-    static const DragonPose full = { 1, 1, 1, 1, 1 };
+    static const DragonPose full = { 1, 1, 1, 1, 1, 0 };
     return pixelDragonRenderPose(kv, bladeY, &full, w, h, ox, oy);
 }
 
