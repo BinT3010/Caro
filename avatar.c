@@ -202,33 +202,33 @@ static const Look LOOKS[CH_COUNT] = {
     /* skin, hair, iris, cloth, cloth2, accent, card, toc, mat, mieng, trang phuc, phu kien, so */
     [CH_YOU]      = { SKIN, BLACKH, RGB(60, 110, 190), STEEL, RGB(30, 64, 175), RGB(185, 28, 28), RGB(56, 189, 248),
                       HS_SPIKY, EY_SHARP, MO_SMIRK, OF_KNIGHT, A_SWORDBACK | A_CAPE | A_CIRCLET, 0 },
-    [CH_TI]       = { SKIN2, RGB(196, 140, 52), BROWN_I, RGB(140, 96, 56), RGB(90, 60, 34), RGB(220, 160, 60), RGB(250, 204, 21),
+    [CH_JIN]       = { SKIN2, RGB(196, 140, 52), BROWN_I, RGB(140, 96, 56), RGB(90, 60, 34), RGB(220, 160, 60), RGB(250, 204, 21),
                       HS_MESSY, EY_NORMAL, MO_GRIN, OF_LEATHER, A_HEADBAND, 0 },
-    [CH_BA]       = { RGB(214, 176, 140), RGB(52, 40, 32), RGB(214, 170, 40), RGB(96, 72, 52), RGB(60, 44, 30), RGB(150, 150, 160), RGB(120, 60, 24),
+    [CH_KRAG]       = { RGB(214, 176, 140), RGB(52, 40, 32), RGB(214, 170, 40), RGB(96, 72, 52), RGB(60, 44, 30), RGB(150, 150, 160), RGB(120, 60, 24),
                       HS_MESSY, EY_EVIL, MO_SNEER, OF_LEATHER, A_STUBBLE | A_SCAR | A_EARRING, 0 },
-    [CH_HUNG]     = { RGB(236, 196, 156), RGB(226, 226, 226), BROWN_I, RGB(120, 76, 44), RGB(200, 190, 170), RGB(234, 88, 12), RGB(251, 146, 60),
+    [CH_EITRI]     = { RGB(236, 196, 156), RGB(226, 226, 226), BROWN_I, RGB(120, 76, 44), RGB(200, 190, 170), RGB(234, 88, 12), RGB(251, 146, 60),
                       HS_SHORT, EY_NORMAL, MO_SMILE, OF_APRON, A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
-    [CH_LAM]      = { SKIN, RGB(40, 46, 90), RGB(80, 120, 220), RGB(37, 99, 235), RGB(30, 58, 138), RGB(147, 197, 253), RGB(96, 165, 250),
+    [CH_MERLIN]      = { SKIN, RGB(40, 46, 90), RGB(80, 120, 220), RGB(37, 99, 235), RGB(30, 58, 138), RGB(147, 197, 253), RGB(96, 165, 250),
                       HS_FRINGE, EY_SHARP, MO_FLAT, OF_ROBE, A_HOOD, 0 },
     [CH_KNIGHT]   = { SKIN, BLACKH, BROWN_I, DSTEEL, RGB(30, 30, 40), RGB(185, 28, 28), RGB(127, 29, 29),
                       HS_SHORT, EY_EVIL, MO_FLAT, OF_ARMOR, A_HELMET | A_HORNS | A_CAPE, 0 },
-    [CH_ONGTU]    = { RGB(240, 200, 160), RGB(235, 235, 235), BROWN_I, RGB(120, 100, 76), RGB(90, 74, 56), RGB(160, 200, 120), RGB(163, 230, 53),
+    [CH_HERMIT]    = { RGB(240, 200, 160), RGB(235, 235, 235), BROWN_I, RGB(120, 100, 76), RGB(90, 74, 56), RGB(160, 200, 120), RGB(163, 230, 53),
                       HS_OLD, EY_CLOSED, MO_SMILE, OF_ROBE, A_HOOD | A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
-    [CH_PHONG]    = { SKIN2, RGB(234, 70, 50), RGB(255, 90, 40), RGB(110, 34, 26), RGB(50, 24, 20), RGB(250, 204, 21), RGB(194, 65, 12),
+    [CH_IGNEEL]    = { SKIN2, RGB(234, 70, 50), RGB(255, 90, 40), RGB(110, 34, 26), RGB(50, 24, 20), RGB(250, 204, 21), RGB(194, 65, 12),
                       HS_FLAME, EY_EVIL, MO_SNEER, OF_LEATHER, A_SCAR | A_EARRING, 0 },
-    [CH_MAI]      = { RGB(255, 232, 226), RGB(190, 236, 220), RGB(60, 170, 140), RGB(167, 243, 208), RGB(240, 253, 250), RGB(244, 114, 182), RGB(110, 231, 183),
+    [CH_FAIRY]      = { RGB(255, 232, 226), RGB(190, 236, 220), RGB(60, 170, 140), RGB(167, 243, 208), RGB(240, 253, 250), RGB(244, 114, 182), RGB(110, 231, 183),
                       HS_WAVY, EY_NORMAL, MO_SMILE, OF_GOWN, A_ELFEARS | A_FLOWERS | A_BLUSH, 0 },
-    [CH_LONG]     = { SKIN, RGB(200, 206, 216), RGB(56, 189, 248), RGB(90, 96, 104), RGB(60, 64, 72), RGB(148, 163, 184), RGB(100, 116, 139),
+    [CH_LANG]     = { SKIN, RGB(200, 206, 216), RGB(56, 189, 248), RGB(90, 96, 104), RGB(60, 64, 72), RGB(148, 163, 184), RGB(100, 116, 139),
                       HS_FRINGE, EY_SHARP, MO_SNEER, OF_LEATHER, A_WOLFEARS | A_SCAR, 0 },
-    [CH_QUANG]    = { SKIN2, BLACKH, BROWN_I, STEEL, RGB(120, 130, 146), RGB(185, 28, 28), RGB(74, 222, 128),
+    [CH_ARTHUR]    = { SKIN2, BLACKH, BROWN_I, STEEL, RGB(120, 130, 146), RGB(185, 28, 28), RGB(74, 222, 128),
                       HS_SHORT, EY_NORMAL, MO_FLAT, OF_ARMOR, A_CAPE | A_MUSTACHE, 0 },
-    [CH_THAO]     = { SKIN, RGB(30, 26, 36), BROWN_I, RGB(60, 110, 60), RGB(110, 80, 50), RGB(22, 101, 52), RGB(103, 232, 249),
+    [CH_RONIN]     = { SKIN, RGB(30, 26, 36), BROWN_I, RGB(60, 110, 60), RGB(110, 80, 50), RGB(22, 101, 52), RGB(103, 232, 249),
                       HS_LONG, EY_SHARP, MO_SMIRK, OF_LEATHER, A_HOOD | A_QUIVER | A_SCAR, 0 },
-    [CH_BAO]      = { SKIN2, BLACKH, BROWN_I, RGB(234, 196, 80), RGB(180, 140, 40), RGB(250, 204, 21), RGB(253, 224, 71),
+    [CH_FLASHY]      = { SKIN2, BLACKH, BROWN_I, RGB(234, 196, 80), RGB(180, 140, 40), RGB(250, 204, 21), RGB(253, 224, 71),
                       HS_SPIKY2, EY_SHARP, MO_GRIN, OF_ARMOR, A_CAPE | A_HEADBAND, 0 },
-    [CH_IVAN]     = { RGB(250, 214, 190), RGB(230, 190, 110), RGB(70, 130, 200), RGB(130, 140, 156), RGB(90, 100, 116), RGB(59, 130, 246), RGB(96, 165, 250),
+    [CH_ESCANOR]     = { RGB(250, 214, 190), RGB(230, 190, 110), RGB(70, 130, 200), RGB(130, 140, 156), RGB(90, 100, 116), RGB(59, 130, 246), RGB(96, 165, 250),
                       HS_FLATTOP, EY_NORMAL, MO_FLAT, OF_ARMOR, A_BEARD | A_MUSTACHE, 0 },
-    [CH_KHOI]     = { RGB(214, 196, 190), RGB(40, 34, 52), RGB(200, 90, 255), RGB(59, 7, 100), RGB(24, 6, 40), RGB(190, 160, 70), RGB(88, 28, 135),
+    [CH_YAMI]     = { RGB(214, 196, 190), RGB(40, 34, 52), RGB(200, 90, 255), RGB(59, 7, 100), RGB(24, 6, 40), RGB(190, 160, 70), RGB(88, 28, 135),
                       HS_SLICK, EY_EVIL, MO_SNEER, OF_ROBE, A_WIZHAT | A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
     [CH_KENJI]    = { SKIN, BLACKH, BROWN_I, RGB(30, 41, 59), RGB(203, 213, 225), RGB(220, 38, 38), RGB(248, 113, 113),
                       HS_BUN, EY_SHARP, MO_FLAT, OF_GI, A_SCAR, 0 },
@@ -240,6 +240,10 @@ static const Look LOOKS[CH_COUNT] = {
                       HS_SHORT, EY_SHARP, MO_SHOUT, OF_ROBE, 0, 0 },         /* ve rieng: dragonPortrait() */
     [CH_KING]     = { RGB(240, 210, 186), RGB(220, 220, 226), BROWN_I, RGB(185, 28, 28), RGB(250, 250, 245), RGB(250, 204, 21), RGB(250, 204, 21),
                       HS_SHORT, EY_NORMAL, MO_FLAT, OF_ROBE, A_CROWN | A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
+    [CH_MERLIN_DARK] = { SKIN, RGB(30, 20, 50), RGB(200, 90, 255), RGB(76, 29, 149), RGB(30, 12, 60), RGB(216, 180, 254), RGB(168, 85, 247),
+                      HS_FRINGE, EY_EVIL, MO_FLAT, OF_ROBE, A_HOOD, 0 },
+    [CH_LANG_MAN] = { SKIN, RGB(200, 206, 216), RGB(56, 189, 248), RGB(40, 42, 48), RGB(24, 26, 30), RGB(185, 28, 28), RGB(100, 116, 139),
+                      HS_SPIKY, EY_SHARP, MO_FLAT, OF_LEATHER, A_SCAR, 0 },
 };
 
 static const Look *L_;      /* nhan vat dang ve */
@@ -1310,14 +1314,14 @@ static HBITMAP renderPixel(int who, int mode) {
 }
 
 /* ---------------- chan dung tu tam anh sprite (assets/nhan-vat.png) ----------------
- * Tam anh 5 cot x 4 hang, moi o SPR_W x SPR_H diem, dung thu tu nhan vat trong story.h (CH_YOU ... CH_KING),
+ * Tam anh 5 cot x 5 hang, moi o SPR_W x SPR_H diem, dung thu tu nhan vat trong story.h (CH_YOU ... CH_LANG_MAN),
  * nhan vat pixel dung toan than, chan cham day o. Doc bang GDI+ (goi dong qua gdiplus.dll). Khong co file thi
  * ve chan dung bang code nhu cu (renderPixel). */
 #define SPR_FILE L"assets\\nhan-vat.png"
 #define SPR_COLS 5
 #define SPR_K 2                       /* tam anh da phong 2 lan + lam net (toa do thiet ke goc x SPR_K) */
-#define SPR_W (208 * SPR_K)
-#define SPR_H (228 * SPR_K)
+#define SPR_W (215 * SPR_K)
+#define SPR_H (242 * SPR_K)
 static struct { unsigned *px; int w, h, tried; } spr;
 
 typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
@@ -1412,15 +1416,16 @@ static HBITMAP spriteBitmap(int who, int mode) {
             d[y * SPR_W + x] = c;
         }
     if (mode == AV_SAD && who == CH_PRINCESS) {                           /* bi giam: rom le, mieng meu xuong */
-        /* toa do theo o goc 208 x 228; moi diem goc = SPR_K x SPR_K diem */
-        #define SP_(X, Y, C) for (int j_ = 0; j_ < SPR_K; j_++) for (int i_ = 0; i_ < SPR_K; i_++)                                  d[((Y) * SPR_K + j_) * SPR_W + (X) * SPR_K + i_] = (C)
-        unsigned skin = d[(95 * SPR_K) * SPR_W + 103 * SPR_K], tear = 0x8CD2FA, dark = 0x5A2832;
-        for (int x = 95; x <= 111; x++) for (int y = 98; y <= 106; y++) { SP_(x, y, skin); }   /* xoa mieng cuoi */
-        SP_(97, 105, dark); SP_(98, 104, dark); SP_(99, 103, dark);       /* mieng meu: 2 khoe xuong */
-        for (int x = 100; x <= 106; x++) { SP_(x, 102, dark); }
-        SP_(107, 103, dark); SP_(108, 104, dark); SP_(109, 105, dark);
-        for (int y = 86; y <= 96; y++) { SP_(85, y, tear); SP_(86, y, tear); }   /* giot nuoc mat duoi mat trai */
-        SP_(85, 97, 0xFFFFFF); SP_(86, 97, tear);
+        /* toa do theo o goc 215 x 242; moi diem goc = SPR_K x SPR_K diem */
+        #define SP_(X, Y, C) for (int j_ = 0; j_ < SPR_K; j_++) for (int i_ = 0; i_ < SPR_K; i_++) \
+                                 d[((Y) * SPR_K + j_) * SPR_W + (X) * SPR_K + i_] = (C)
+        unsigned skin = d[(109 * SPR_K) * SPR_W + 109 * SPR_K], tear = 0x8CD2FA, dark = 0x5A2832;
+        for (int x = 100; x <= 118; x++) for (int y = 112; y <= 117; y++) { SP_(x, y, skin); }   /* xoa mieng cuoi */
+        SP_(103, 117, dark); SP_(104, 116, dark); SP_(105, 115, dark);    /* mieng meu: 2 khoe xuong */
+        for (int x = 106; x <= 112; x++) { SP_(x, 114, dark); }
+        SP_(113, 115, dark); SP_(114, 116, dark); SP_(115, 117, dark);
+        for (int y = 103; y <= 111; y++) { SP_(96, y, tear); SP_(97, y, tear); }   /* giot nuoc mat duoi mat trai */
+        SP_(96, 112, 0xFFFFFF); SP_(97, 112, tear);
         #undef SP_
     }
     return hb;

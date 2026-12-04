@@ -729,7 +729,7 @@ static void testStory(void) {
     CHECK(charsOk);
     avatarFreeCache();
     CHECK(strcmp(storyCharName(CH_YOU), settings.name[0]) == 0 && strcmp(storyCharName(CH_NARRATOR), "") == 0);
-    CHECK(strcmp(storyCharName(CH_ONGTU), "Ẩn sĩ Tư") == 0);
+    CHECK(strcmp(storyCharName(CH_HERMIT), "Ẩn sĩ") == 0);
 
     /* 20 chuong: du lieu hop le, loi thoai du 2 ngon ngu va vua khung */
     int dataOk = 1;
@@ -774,7 +774,7 @@ static void testStory(void) {
     /* ten theo ngon ngu, chu tren man hinh vua cho */
     langSet(LANG_EN);
     CHECK(strcmp(storyText(storyGet(0)->title), "The oath under the oak") == 0 && strcmp(storyPartName(3), "Part 4 - Dragon Peak") == 0);
-    CHECK(strcmp(storyCharName(CH_ONGTU), "Hermit Tu") == 0);
+    CHECK(strcmp(storyCharName(CH_HERMIT), "The Hermit") == 0);
     langSet(LANG_VI);
     CHECK(strcmp(storyText(storyGet(0)->title), "Lời thề dưới gốc sồi") == 0 && strcmp(storyPartName(0), "Phần 1 - Làng Khởi Đầu") == 0);
     CHECK(strcmp(storyPartName(9), "") == 0);
