@@ -1198,6 +1198,7 @@ static void goFreeCache(void) {
 }
 
 /* Ky tu rune nho tam (cx, cy) ve bang net sang (6 kieu). */
+static COLORREF darker3(COLORREF c) { return mix(c, RGB(10, 8, 8), 0.45); }
 static COLORREF runeColor = RGB(147, 197, 253);
 static void runeGlyph(int cx, int cy, int k) {
     COLORREF c = runeColor;
@@ -1250,15 +1251,40 @@ static void drawBoardArea(void) {
                 line(x, y + (x / 40 % 2 ? a : -a) / 2, x + 12, y + ((x + 12) / 40 % 2 ? a : -a) / 2, 1, RGB(206, 158, 98));
         }
     } else if (style == BOARD_STYLE_TOURNAMENT) {
-        int volcanic = ch->part == 3;                               /* Phan 4: da nui lua Hac Long Son */
-        bg = volcanic ? RGB(58, 50, 54) : RGB(70, 74, 88);          /* ban da khac rune */
-        grid = volcanic ? RGB(214, 110, 80) : RGB(110, 190, 220);
-        roundBox(bx - 22, by - 22, bw + 44, bh + 44, 18, volcanic ? RGB(30, 22, 26) : RGB(40, 42, 54),
-                 volcanic ? RGB(239, 68, 68) : RGB(96, 165, 250), 2);
-        fill(bx, by, bw, bh, bg);
-        rngState = 29;
-        for (int i = 0; i < 40; i++) disc(bx + rnd(bw), by + rnd(bh), 3 + rnd(10), volcanic ? RGB(68, 58, 62) : RGB(78, 82, 96));   /* van da */
-        runeColor = volcanic ? RGB(252, 165, 120) : RGB(147, 197, 253);
+        /* Tam da nguyen khoi (dac, khong trong suot): Phan 3 da granite xam, Phan 4 da nui lua nau do.
+         * Co do day (canh duoi toi), mep vat sang / toi, mat da lam tam, dom va vet nut. */
+        int volcanic = ch->part == 3;
+        COLORREF base = volcanic ? RGB(96, 82, 78) : RGB(134, 130, 122);
+        COLORREF darkS = volcanic ? RGB(62, 52, 50) : RGB(98, 94, 88);
+        COLORREF lightS = volcanic ? RGB(126, 110, 104) : RGB(168, 164, 154);
+        bg = base;
+        grid = volcanic ? RGB(228, 216, 200) : RGB(62, 60, 56);     /* Phan 4: phan ve tay; Phan 3: ranh duc */
+        int sx = bx - 26, sy = by - 26, sw = bw + 52, sh = bh + 52;
+        roundBox(sx + 4, sy + 10, sw, sh, 16, RGB(18, 14, 14), RGB(18, 14, 14), 0);        /* bong do xuong nen */
+        roundBox(sx, sy + 8, sw, sh, 16, darker3(darkS), darker3(darkS), 0);                /* be day tam da */
+        roundBox(sx, sy, sw, sh, 16, base, darkS, 2);                                        /* mat da */
+        line(sx + 10, sy + 3, sx + sw - 10, sy + 3, 3, lightS);                             /* mep vat sang (tren, trai) */
+        line(sx + 3, sy + 10, sx + 3, sy + sh - 10, 3, lightS);
+        line(sx + 10, sy + sh - 3, sx + sw - 10, sy + sh - 3, 3, darkS);                    /* mep toi (duoi, phai) */
+        line(sx + sw - 3, sy + 10, sx + sw - 3, sy + sh - 10, 3, darkS);
+        rngState = volcanic ? 71 : 29;
+        for (int i = 0; i < 34; i++)                                                         /* mang loang */
+            disc(sx + 12 + rnd(sw - 24), sy + 12 + rnd(sh - 24), 6 + rnd(16), mix(base, i % 2 ? darkS : lightS, 0.3));
+        for (int i = 0; i < 1400; i++) {                                                     /* hat da li ti */
+            int x = sx + 8 + rnd(sw - 16), y = sy + 8 + rnd(sh - 16), k = rnd(3);
+            fill(x, y, 1 + rnd(2), 1 + rnd(2), k == 0 ? darkS : (k == 1 ? lightS : mix(base, RGB(255, 255, 255), 0.12)));
+        }
+        for (int c = 0; c < 3; c++) {                                                        /* vet nut: giu huong, gay khuc nhe */
+            double x = sx + 20 + rnd(sw - 40), y = sy + 20 + rnd(sh - 40), a = rnd(628) / 100.0;
+            for (int k = 0; k < 6; k++) {
+                a += (rnd(41) - 20) / 100.0;
+                double len = 9 + rnd(8), nx = x + cos(a) * len, ny = y + sin(a) * len;
+                line((int)x, (int)y, (int)nx, (int)ny, k < 3 ? 2 : 1, darker3(darkS));
+                if (k == 2) line((int)nx, (int)ny, (int)(nx + cos(a + 1.1) * 8), (int)(ny + sin(a + 1.1) * 8), 1, darker3(darkS));   /* nhanh re */
+                x = nx; y = ny;
+            }
+        }
+        runeColor = volcanic ? RGB(226, 214, 198) : RGB(66, 64, 60);   /* Phan 4: rune ve phan; Phan 3: rune duc */
         for (int k = 0; k < 6; k++) {                             /* ky tu rune (ve bang net) quanh vien */
             runeGlyph(bx + (k + 1) * bw / 7, by - 12, k);
             runeGlyph(bx + (k + 1) * bw / 7, by + bh + 12, 5 - k);
@@ -1289,6 +1315,35 @@ static void drawBoardArea(void) {
             double t0 = ((int)(h % 9) - 4) * 0.45, t1 = ((int)((h >> 4) % 9) - 4) * 0.45;
             inkLine(bx + j * cs + t0, by - 2 + (int)((h >> 8) % 4), bx + j * cs + t1, by + bh + 1 - (int)((h >> 10) % 4),
                     1 + (int)((h >> 12) % 2), grid, h, 1.1);
+        }
+    } else if (style == BOARD_STYLE_TOURNAMENT && ch->part == 3) {
+        /* Phan 4: nguoi lay phan vach tay len mat da - dong lech, run, thua ra 2 dau, nhieu dong to lai 2 lan */
+        COLORREF chalk2 = mix(grid, bg, 0.4);
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i <= (pass ? bd.cols : bd.rows); i++) {
+                unsigned h = pieceHash(i, pass ? 733 : 313);
+                int o0 = 3 + (int)(h % 7), o1 = 3 + (int)((h >> 3) % 7);                    /* ve thua ra ngoai */
+                double t0 = ((int)((h >> 6) % 7) - 3) * 0.7, t1 = ((int)((h >> 9) % 7) - 3) * 0.7;
+                double a0x, a0y, a1x, a1y;
+                if (!pass) { a0x = bx - o0; a0y = by + i * cs + t0; a1x = bx + bw + o1; a1y = by + i * cs + t1; }
+                else       { a0x = bx + i * cs + t0; a0y = by - o0; a1x = bx + i * cs + t1; a1y = by + bh + o1; }
+                inkLine(a0x, a0y, a1x, a1y, 2, grid, h, 1.6);
+                if (h % 3) {                                                                  /* to lai lan 2, hoi lech */
+                    double d = ((int)((h >> 12) % 3) - 1) * 1.2;
+                    inkLine(a0x + (pass ? d : 4), a0y + (pass ? 4 : d), a1x - (pass ? -d : 5), a1y - (pass ? 5 : -d),
+                            1, chalk2, h >> 5, 1.4);
+                }
+            }
+    } else if (style == BOARD_STYLE_TOURNAMENT) {
+        /* Phan 3: ranh duc thang vao da - ranh toi + mep sang ben duoi / ben phai */
+        COLORREF hi = mix(bg, RGB(255, 255, 255), 0.28);
+        for (int i = 0; i <= bd.rows; i++) {
+            line(bx, by + i * cs, bx + bw, by + i * cs, 2, grid);
+            line(bx, by + i * cs + 2, bx + bw, by + i * cs + 2, 1, hi);
+        }
+        for (int j = 0; j <= bd.cols; j++) {
+            line(bx + j * cs, by, bx + j * cs, by + bh, 2, grid);
+            line(bx + j * cs + 2, by, bx + j * cs + 2, by + bh, 1, hi);
         }
     } else {
         HPEN pen = CreatePen(PS_SOLID, 1, dimc(grid));
