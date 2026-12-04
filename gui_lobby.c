@@ -5,11 +5,11 @@
  * phong nguyen lan len boi so ke tiep roi thu min ve dung kich thuoc -> van sac net, khong vien den lon.
  * Mo san o che do toan man hinh; F11 hoac Alt+Enter de chuyen qua lai cua so / toan man hinh.
  *
- *   - Nen: anh assets/sanh-cho.png (rong bay phun lua, lau dai...), thu nho ve 400 x 225.
- *     Khong co anh thi ve bau troi dem don gian.
- *   - Chu CARO: lay hinh chu tu font (khong khu rang cua) roi to mau tung diem: vang kim
- *     nhieu bac, vien do sam + vien den, mep tren sang; thanh kiem pixel dam ngang qua.
- *   - Bang menu pixel goc duoi ben trai, chu pixel co vien toi, tan lua bay len.
+ *   - Nen: canh dem am u ve bang code (trang, may, nui, lau dai ma, bong rong bay trong may, suong).
+ *   - Chu CARO giua man hinh: ve tay tung o pixel (luoi 9 x 11 o), to vang kim nhieu bac, vien do sam
+ *     + vien den, mep tren sang; thanh kiem pixel dam ngang qua; rong pixel (pixel_dragon.c) nam tren
+ *     chu "RO" va chuyen dong ngu - thuc - phun lua moi 4 giay.
+ *   - Bang menu pixel ngay duoi chu CARO, chu pixel co vien toi, tan lua bay len.
  */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0501
