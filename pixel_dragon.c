@@ -386,10 +386,10 @@ static void dragonVector(int bladeY) {
     /* go may + mat vang phat sang, dong tu khe */
     if (P->eye >= 0.5) {                             /* mat mo: phat sang vang */
         for (int i = 4; i >= 1; i--) disc(60, 54, 6 + i * 3, mix(RGB(150, 30, 26), RGB(255, 190, 60), 0.18 * (5 - i) * P->eye));
-        POINT eye[] = { { 50, 56 }, { 56, 49 }, { 66, 48 }, { 72, 54 }, { 66, 60 }, { 56, 60 } };
-        polyF(eye, 6, RGB(255, 214, 64), RGB(120, 60, 10), 1);
-        POINT pupil[] = { { 61, 48 }, { 63, 54 }, { 61, 60 }, { 59, 54 } };
-        polyF(pupil, 4, RGB(20, 6, 6), RGB(20, 6, 6), 0);
+        POINT eye[] = { { 47, 57 }, { 54, 47 }, { 68, 46 }, { 75, 54 }, { 68, 63 }, { 54, 63 } };   /* mat to hon chut */
+        polyF(eye, 6, RGB(255, 226, 80), RGB(120, 60, 10), 1);
+        POINT pupil[] = { { 61, 44 }, { 67, 54 }, { 61, 64 }, { 55, 54 } };   /* dong tu doc du to: khong mat khi pixel hoa */
+        polyF(pupil, 4, RGB(0, 0, 0), RGB(0, 0, 0), 0);
         disc(66, 51, 1.4, RGB(255, 255, 230));
     } else {                                         /* mat nham: mi khep cong */
         POINT lid[] = { { 50, 54 }, { 58, 58 }, { 66, 58 }, { 72, 54 } };

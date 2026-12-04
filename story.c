@@ -23,14 +23,14 @@ static const StoryText PARTS[STORY_PARTS] = {
     { "Phần 4 - Hắc Long Sơn",  "Part 4 - Dragon Peak" },
 };
 
-/* Phan 1: ban caro ke tren to giay da cuu 30 hang x 20 cot; cac phan sau la ban 15x15.
- * Phan 4 (Hac Long Son): ban hac dien thach, quan den / trang dat tai giao diem (15 x 15 giao diem),
- * "Loi nguyen dung nam" = luat Gomoku chuan: chi DUNG 5 quan lien tiep moi thang, 6 quan tro len khong tinh. */
+/* Phan 1: ban caro ke tay tren to giay da cuu 30 hang x 20 cot; cac phan sau la ban 15x15 voi quan da den / trang
+ * tho rap (dat trong o): Phan 2 ban go soi, Phan 3 va Phan 4 ban da (Phan 4: da nui lua Hac Long Son).
+ * Moi phan deu luat caro thuong: 5 quan lien tiep tro len la thang. */
 static const StoryBoard BOARDS[STORY_PARTS] = {
     { 30, 20, BOARD_STYLE_PAPER,      0, { "Giấy da cừu 30 × 20", "Parchment 30 × 20" } },
     { 15, 15, BOARD_STYLE_WOOD,       0, { "Bàn gỗ sồi cổ 15 × 15", "Ancient oak board 15 × 15" } },
     { 15, 15, BOARD_STYLE_TOURNAMENT, 0, { "Bàn đá khắc rune 15 × 15", "Runestone board 15 × 15" } },
-    { 15, 15, BOARD_STYLE_WORLD,      1, { "Bàn hắc diện thạch 15 × 15", "Obsidian board 15 × 15" } },
+    { 15, 15, BOARD_STYLE_TOURNAMENT, 0, { "Bàn đá Hắc Long 15 × 15", "Dragon stone board 15 × 15" } },
 };
 
 const StoryBoard *storyBoard(int part) {
@@ -413,20 +413,18 @@ static const Chapter CHAPTERS[STORY_CHAPTERS] = {
                     "Stop. I am Kenji, from the East. This dragon burned my village. Its head is mine."),
         L(CH_YOU, "Tôi đến để cứu người, không phải để giết rồng.",
                   "I came to save people, not to slay a dragon."),
-        L(CH_KENJI, "Vậy thì phải qua được ta. Nhưng nghe đây: ngọn núi này mang Lời nguyền đúng năm.",
-                    "Then you must get past me. But hear this: this mountain carries the Curse of Five."),
-        L(CH_KENJI, "Ở đây, Ấn Ngũ Tinh chỉ thành khi có ĐÚNG 5 quân liền nhau. 6 quân trở lên sẽ vỡ ấn - không tính thắng.",
-                    "Here, a Five-Star Seal forms only with EXACTLY 5 in a row. Six or more breaks the seal - it doesn't win."),
-        L(NA, "Bàn cờ hắc diện thạch hiện ra: quân đen và trắng đặt trên giao điểm, như luật Gomoku chuẩn quốc tế.",
-              "An obsidian board appears: black and white stones on the intersections, like standard Gomoku.") },
+        L(CH_KENJI, "Vậy thì phải qua được ta. Trên cây cầu này, chỉ kẻ mạnh hơn mới được đi tiếp.",
+                    "Then you must get past me. On this bridge, only the stronger one goes on."),
+        L(NA, "Giữa cầu là một bàn cờ đá cổ phủ tro núi lửa. Bên cạnh là hai túi đá đen và trắng, thô ráp như vừa nhặt dưới vực.",
+              "An ancient stone board lies on the bridge, dusted with volcanic ash. Beside it sit bags of rough black and white stones.") },
       { L(CH_KENJI, "Ngươi đánh như một kiếm sĩ thực thụ. Ta sai rồi... cứu người khó hơn giết rồng nhiều.",
                     "You play like a true swordsman. I was wrong... saving people is far harder than slaying dragons."),
         L(CH_KENJI, "Đi đi. Ta sẽ giữ cầu, không để quân của Khôi đuổi theo các ngươi.",
                     "Go. I'll hold the bridge so Khoi's soldiers can't follow you.") },
-      { L(CH_KENJI, "Nhớ lời nguyền: 6 quân là vô nghĩa. Chỉ đúng 5.",
-                    "Remember the curse: six is meaningless. Only exactly five."),
-        L(NA, "Mẹo: đừng nối dài quá 5. Nếu hàng của bạn sẽ thành 6, hãy tìm hướng khác.",
-              "Tip: don't extend past five. If your line would become six, find another direction.") } },
+      { L(CH_KENJI, "Kiếm của ngươi còn chậm. Đứng dậy, thử lại.",
+                    "Your blade is still slow. Get up and try again."),
+        L(NA, "Mẹo: Kenji ra đòn nhanh như kiếm. Chặn sớm các hàng 3 mở của anh ta rồi mới phản công.",
+              "Tip: Kenji strikes as fast as a blade. Block his open threes early, then counter.") } },
 
     { 3, { "Người bạn bị điều khiển", "A friend enthralled" }, CH_LAM, AI_HARD, TIME_10_MIN, 0,
       { L(NA, "Trong đại sảnh lâu đài, Lam đứng bất động giữa vòng tròn ma thuật, đôi mắt rực tím.",
@@ -515,8 +513,8 @@ static const Chapter CHAPTERS[STORY_CHAPTERS] = {
               "The blood moon fades. The king awakens, your father comes home, and you are knighted in the Kingdom of Caro.") },
       { L(CH_DRAGON, "LỬA... SẼ NUỐT CHỬNG... TẤT CẢ!",
                      "FIRE... WILL DEVOUR... EVERYTHING!"),
-        L(NA, "Mẹo: Hỏa Long tấn công dữ dội từ mọi hướng. Nhớ luật đúng 5 - và đừng bao giờ bỏ cuộc.",
-              "Tip: the Fire Dragon attacks fiercely from every side. Remember exactly five - and never give up.") } },
+        L(NA, "Mẹo: Hỏa Long tấn công dữ dội từ mọi hướng. Chặn từng đường một - và đừng bao giờ bỏ cuộc.",
+              "Tip: the Fire Dragon attacks fiercely from every side. Block one line at a time - and never give up.") } },
 };
 
 /* ---------------- phan mo dau (sau khi dat ten): 5 tranh minh hoa ---------------- */

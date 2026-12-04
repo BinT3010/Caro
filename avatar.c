@@ -660,6 +660,9 @@ static void eyesAndBrows(void) {
         POINT r[] = { { 142, 98 }, { 136, 86 }, { 118, 86 }, { 110, 94 } };
         curve(l, 4, bc, bw);
         curve(r, 4, bc, bw);
+    } else if (gMode == AV_SAD && k != EY_ONE) {         /* buon: dau long may phia trong nhuong len */
+        seg(60, 94, 88, 84, bc, bw);
+        seg(140, 94, 112, 84, bc, bw);
     } else if (k != EY_ONE) {
         POINT l[] = { { 62, 92 }, { 68, 86 }, { 80, 85 }, { 88, 88 } };
         POINT r[] = { { 138, 92 }, { 132, 86 }, { 120, 85 }, { 112, 88 } };
@@ -693,6 +696,14 @@ static void noseAndMouth(void) {
     COLORREF s = L_->skin, dk = RGB(150, 60, 70), lip = RGB(120, 30, 50);
     POINT nose[] = { { 101, 128 }, { 104, 134 }, { 102, 138 }, { 98, 138 } };
     curve(nose, 4, darker(s, 0.3), 2);
+    if (gMode == AV_SAD) {                                       /* buon: mieng meu xuong + giot nuoc mat */
+        POINT p[] = { { 88, 156 }, { 94, 149 }, { 106, 149 }, { 112, 156 } };
+        curve(p, 4, dk, 3);
+        POINT tear[] = { { 70, 126 }, { 74, 134 }, { 72, 140 }, { 68, 140 }, { 66, 134 } };
+        poly(tear, 5, RGB(160, 214, 250), RGB(90, 150, 210), 1);
+        circ(69, 134, 1, RGB(255, 255, 255));
+        return;
+    }
     switch (L_->mouth) {
         case MO_SMILE: {
             POINT p[] = { { 88, 148 }, { 94, 156 }, { 106, 156 }, { 112, 148 } };

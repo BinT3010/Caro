@@ -10,7 +10,7 @@
 #define AV_UW 200               /* he toa do thiet ke */
 #define AV_UH 240
 
-enum { AV_NORMAL, AV_DIM, AV_SHADOW };   /* binh thuong / dang nghe (tranh chi) / chua mo khoa (bong) */
+enum { AV_NORMAL, AV_DIM, AV_SHADOW, AV_SAD };   /* binh thuong / dang nghe / chua mo khoa (bong) / mau thuong nhung mat buon, rom le */
 
 /* Ve chan dung nhan vat `who` vao hinh chu nhat logic (x, y, w, h) cua dc.
  * scale: ti le logic -> diem anh that cua dc (de anh luon net). */

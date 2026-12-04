@@ -254,7 +254,7 @@ static void chip(int x, int y, const char *s, COLORREF color) {   /* nhan nho bo
 
 
 /* ---------------- chan dung ---------------- */
-enum { PM_NORMAL = AV_NORMAL, PM_DIM = AV_DIM, PM_SHADOW = AV_SHADOW };
+enum { PM_NORMAL = AV_NORMAL, PM_DIM = AV_DIM, PM_SHADOW = AV_SHADOW, PM_SAD = AV_SAD };
 
 /* The chan dung co khung mau (w x h logic, ti le 5:6). Khi dang mo hop hoi (dimAmt > 0) ve kieu toi. */
 static void portraitCard(int x, int y, int w, int h, int who, int mode, COLORREF frame) {
@@ -884,7 +884,101 @@ static void boardGeom(int *bx, int *by, int *cell) {
     *by = areaY + padTop + (areaH - 2 * padTop - c * bd.rows) / 2;
 }
 
+static unsigned pieceHash(int a, int b) {
+    unsigned h = (unsigned)a * 73856093u ^ (unsigned)b * 19349663u;
+    h ^= h >> 13; h *= 1274126177u;
+    return h ^ (h >> 16);
+}
+
+/* Quan da tu nhien: vien meo mo khong deu, mat san sui (cham dom sang / toi), co vet nut, bong do duoi.
+ * mark = 1: da den (nguoi choi), -1: da trang (may). Hinh dang co dinh theo vi tri o. */
+static void stonePiece(int mark, int cx, int cy, int cell) {
+    unsigned h = pieceHash(cx * 3 + 1, cy * 7 + 5);
+    double R = cell * 0.41, rot = (h % 628) / 100.0;
+    double ax = 0.92 + ((h >> 4) % 13) / 100.0, ay = 0.86 + ((h >> 9) % 13) / 100.0;   /* hoi det, khong tron deu */
+    COLORREF base = mark == 1 ? RGB(52, 52, 56) : RGB(206, 202, 188);
+    COLORREF light = mark == 1 ? RGB(92, 92, 98) : RGB(236, 233, 222);
+    COLORREF dark = mark == 1 ? RGB(26, 26, 30) : RGB(160, 154, 138);
+    POINT p[18], q[18];
+    for (int k = 0; k < 18; k++) {
+        double a = rot + k * 6.2831853 / 18;
+        double rr = R * (0.84 + 0.2 * ((pieceHash((int)h, k) % 100) / 100.0));        /* mep go ghe */
+        p[k].x = (LONG)(cx + cos(a) * rr * ax);
+        p[k].y = (LONG)(cy + sin(a) * rr * ay);
+        q[k].x = p[k].x + (LONG)(R * 0.12);
+        q[k].y = p[k].y + (LONG)(R * 0.16);
+    }
+    polyF(q, 18, RGB(20, 14, 10));                                   /* bong do */
+    polyF(p, 18, dark);
+    POINT m[18];                                                     /* mat tren sang hon (khoi noi) */
+    for (int k = 0; k < 18; k++) {
+        m[k].x = (LONG)(cx - R * 0.08 + (p[k].x - cx) * 0.8);
+        m[k].y = (LONG)(cy - R * 0.1 + (p[k].y - cy) * 0.8);
+    }
+    polyF(m, 18, base);
+    disc(cx - (int)(R * 0.32), cy - (int)(R * 0.34), (int)(R * 0.26), light);   /* anh sang loang */
+    for (int k = 0; k < 14; k++) {                                   /* san sui: dom ro */
+        unsigned g = pieceHash((int)h + k, k * 31);
+        double a = (g % 628) / 100.0, d = R * 0.7 * ((g >> 10) % 100) / 100.0;
+        COLORREF sc = (g >> 3) & 1 ? light : dark;
+        disc(cx + (int)(cos(a) * d * ax), cy + (int)(sin(a) * d * ay), 1 + (int)((g >> 20) % 2), sc);
+    }
+    if (h % 3 == 0) {                                                /* vet nut */
+        double a = (h >> 12) % 628 / 100.0;
+        line(cx - (int)(cos(a) * R * 0.5), cy - (int)(sin(a) * R * 0.5), cx + (int)(cos(a + 0.4) * R * 0.15),
+             cy + (int)(sin(a + 0.4) * R * 0.15), 1, dark);
+    }
+    for (int k = 0; k < 18; k++) {                                   /* vien toi */
+        int k2 = (k + 1) % 18;
+        line(p[k].x, p[k].y, p[k2].x, p[k2].y, 1, mark == 1 ? RGB(14, 14, 16) : RGB(118, 110, 92));
+    }
+}
+
+/* Net muc ve tay: doan thang chia nhieu khuc, moi khuc lech ngau nhien (co dinh theo seed). */
+static void inkLine(double x0, double y0, double x1, double y1, int w, COLORREF c, unsigned seed, double wob) {
+    int n = 6;
+    double px = x0, py = y0, len = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+    double nx = len > 0 ? -(y1 - y0) / len : 0, ny = len > 0 ? (x1 - x0) / len : 0;   /* phap tuyen */
+    for (int k = 1; k <= n; k++) {
+        double t = (double)k / n, j = k < n ? (((pieceHash((int)seed, k) % 100) / 100.0) - 0.5) * 2 * wob : 0;
+        double x = x0 + (x1 - x0) * t + nx * j, y = y0 + (y1 - y0) * t + ny * j;
+        line((int)px, (int)py, (int)x, (int)y, w, c);
+        px = x; py = y;
+    }
+}
+
+/* X / O viet tay bang muc tren giay da: net run, khong deu, vong O khong khep tron. */
+static void handMark(int mark, int cx, int cy, int cell, COLORREF c) {
+    unsigned h = pieceHash(cx * 5 + 3, cy * 11 + 7);
+    double s = cell * 0.3, w = cell / 7 + 1;
+    if (mark == 1) {
+        double d1 = ((int)(h % 7) - 3) * 0.6, d2 = ((int)((h >> 3) % 7) - 3) * 0.6;   /* (int): tranh tran so khong dau */
+        inkLine(cx - s + d1, cy - s - d2, cx + s + d2, cy + s + d1 * 0.5, (int)w, c, h, 1.2);
+        inkLine(cx + s - d2, cy - s + d1, cx - s - d1 * 0.5, cy + s + d2, (int)w, c, h >> 5, 1.2);
+    } else {
+        double a0 = (h % 628) / 100.0, prevx = 0, prevy = 0;
+        int n = 22;
+        for (int k = 0; k <= n; k++) {                               /* chay quanh hon 1 vong chut: diem dau / cuoi lech nhau */
+            double a = a0 + k * 6.2831853 * 1.08 / n;
+            double rr = s * (0.95 + 0.14 * ((pieceHash((int)h, k) % 100) / 100.0)) * (1 + 0.06 * k / n);
+            double x = cx + cos(a) * rr * 1.06, y = cy + sin(a) * rr * 0.94;
+            if (k) line((int)prevx, (int)prevy, (int)x, (int)y, (int)w, c);
+            prevx = x; prevy = y;
+        }
+    }
+}
+
 static void drawPiece(int style, int mark, int cx, int cy, int cell, int fresh) {
+    if (style != BOARD_STYLE_PAPER && style != BOARD_STYLE_WORLD) {   /* Phan 2, 3, 4: quan da den / trang */
+        stonePiece(mark, cx, cy, cell);
+        if (fresh) disc(cx + cell / 2 - 5, cy - cell / 2 + 5, 3, RGB(250, 204, 21));   /* nuoc vua danh */
+        return;
+    }
+    if (style == BOARD_STYLE_PAPER) {                                 /* Phan 1: muc viet tay */
+        handMark(mark, cx, cy, cell, mark == 1 ? RGB(30, 58, 138) : RGB(153, 27, 27));
+        if (fresh) disc(cx + cell / 2 - 5, cy - cell / 2 + 5, 3, RGB(250, 204, 21));
+        return;
+    }
     int s = cell * 30 / 100, w = cell / 7 + 1;
     COLORREF cx_, co_;
     switch (style) {
@@ -1104,8 +1198,9 @@ static void goFreeCache(void) {
 }
 
 /* Ky tu rune nho tam (cx, cy) ve bang net sang (6 kieu). */
+static COLORREF runeColor = RGB(147, 197, 253);
 static void runeGlyph(int cx, int cy, int k) {
-    COLORREF c = RGB(147, 197, 253);
+    COLORREF c = runeColor;
     line(cx, cy - 7, cx, cy + 7, 2, c);
     switch (k % 6) {
         case 0: line(cx, cy - 7, cx + 6, cy - 2, 2, c); line(cx, cy - 1, cx + 6, cy + 4, 2, c); break;   /* F */
@@ -1136,7 +1231,7 @@ static void drawBoardArea(void) {
         fill(sx, sy, sw, sh, RGB(196, 160, 104));
         fill(sx + 6, sy + 6, sw - 12, sh - 12, RGB(232, 210, 160));
         bg = RGB(232, 210, 160);
-        grid = RGB(176, 136, 84);
+        grid = RGB(150, 108, 62);                                /* muc nau ke tay */
         rngState = 17;
         for (int i = 0; i < 18; i++) disc(sx + rnd(sw), sy + rnd(sh), 6 + rnd(14), RGB(222, 196, 142));   /* vet loang */
         disc(sx, sy, 22, RGB(120, 80, 40)); disc(sx + sw, sy + sh, 26, RGB(120, 80, 40));   /* goc chay */
@@ -1155,12 +1250,15 @@ static void drawBoardArea(void) {
                 line(x, y + (x / 40 % 2 ? a : -a) / 2, x + 12, y + ((x + 12) / 40 % 2 ? a : -a) / 2, 1, RGB(206, 158, 98));
         }
     } else if (style == BOARD_STYLE_TOURNAMENT) {
-        bg = RGB(70, 74, 88);                                     /* ban da khac rune */
-        grid = RGB(110, 190, 220);
-        roundBox(bx - 22, by - 22, bw + 44, bh + 44, 18, RGB(40, 42, 54), RGB(96, 165, 250), 2);
+        int volcanic = ch->part == 3;                               /* Phan 4: da nui lua Hac Long Son */
+        bg = volcanic ? RGB(58, 50, 54) : RGB(70, 74, 88);          /* ban da khac rune */
+        grid = volcanic ? RGB(214, 110, 80) : RGB(110, 190, 220);
+        roundBox(bx - 22, by - 22, bw + 44, bh + 44, 18, volcanic ? RGB(30, 22, 26) : RGB(40, 42, 54),
+                 volcanic ? RGB(239, 68, 68) : RGB(96, 165, 250), 2);
         fill(bx, by, bw, bh, bg);
         rngState = 29;
-        for (int i = 0; i < 40; i++) disc(bx + rnd(bw), by + rnd(bh), 3 + rnd(10), RGB(78, 82, 96));   /* van da */
+        for (int i = 0; i < 40; i++) disc(bx + rnd(bw), by + rnd(bh), 3 + rnd(10), volcanic ? RGB(68, 58, 62) : RGB(78, 82, 96));   /* van da */
+        runeColor = volcanic ? RGB(252, 165, 120) : RGB(147, 197, 253);
         for (int k = 0; k < 6; k++) {                             /* ky tu rune (ve bang net) quanh vien */
             runeGlyph(bx + (k + 1) * bw / 7, by - 12, k);
             runeGlyph(bx + (k + 1) * bw / 7, by + bh + 12, 5 - k);
@@ -1174,17 +1272,32 @@ static void drawBoardArea(void) {
     /* o dang tro / con tro ban phim */
     int hr = hoverR >= 0 ? hoverR : curR, hc = hoverR >= 0 ? hoverC : curC;
     if (!matchOver && !confirmQuit && boardInside(&bd, hr, hc) && bd.cell[hr][hc] == 0) {
-        COLORREF hv = style == BOARD_STYLE_WORLD ? RGB(30, 41, 70) : mix(bg, RGB(96, 165, 250), 0.25);
+        COLORREF hv = style == BOARD_STYLE_WORLD ? RGB(30, 41, 70) : mix(bg, style == BOARD_STYLE_PAPER ? RGB(200, 150, 80) : RGB(250, 204, 21), 0.25);
         fill(bx + hc * cs + 1, by + hr * cs + 1, cs - 1, cs - 1, hv);
     }
 
     /* luoi */
-    HPEN pen = CreatePen(PS_SOLID, 1, dimc(grid));
-    HGDIOBJ op = SelectObject(dc, pen);
-    for (int i = 0; i <= bd.rows; i++) { MoveToEx(dc, bx, by + i * cs, NULL); LineTo(dc, bx + bw + 1, by + i * cs); }
-    for (int j = 0; j <= bd.cols; j++) { MoveToEx(dc, bx + j * cs, by, NULL); LineTo(dc, bx + j * cs, by + bh + 1); }
-    SelectObject(dc, op);
-    DeleteObject(pen);
+    if (style == BOARD_STYLE_PAPER) {                          /* Phan 1: ke tay bang muc - lech, run, khong thang tap */
+        for (int i = 0; i <= bd.rows; i++) {
+            unsigned h = pieceHash(i, 901);
+            double t0 = ((int)(h % 9) - 4) * 0.45, t1 = ((int)((h >> 4) % 9) - 4) * 0.45;   /* moi dong hoi nghieng */
+            inkLine(bx - 2 + (int)((h >> 8) % 4), by + i * cs + t0, bx + bw + 1 - (int)((h >> 10) % 4), by + i * cs + t1,
+                    1 + (int)((h >> 12) % 2), grid, h, 1.1);
+        }
+        for (int j = 0; j <= bd.cols; j++) {
+            unsigned h = pieceHash(j, 577);
+            double t0 = ((int)(h % 9) - 4) * 0.45, t1 = ((int)((h >> 4) % 9) - 4) * 0.45;
+            inkLine(bx + j * cs + t0, by - 2 + (int)((h >> 8) % 4), bx + j * cs + t1, by + bh + 1 - (int)((h >> 10) % 4),
+                    1 + (int)((h >> 12) % 2), grid, h, 1.1);
+        }
+    } else {
+        HPEN pen = CreatePen(PS_SOLID, 1, dimc(grid));
+        HGDIOBJ op = SelectObject(dc, pen);
+        for (int i = 0; i <= bd.rows; i++) { MoveToEx(dc, bx, by + i * cs, NULL); LineTo(dc, bx + bw + 1, by + i * cs); }
+        for (int j = 0; j <= bd.cols; j++) { MoveToEx(dc, bx + j * cs, by, NULL); LineTo(dc, bx + j * cs, by + bh + 1); }
+        SelectObject(dc, op);
+        DeleteObject(pen);
+    }
 
     /* duong thang (but da quang / vang) */
     if (bd.winCount > 0) {
@@ -1206,7 +1319,7 @@ static void drawBoardArea(void) {
 
     /* khung con tro ban phim */
     if (!matchOver && !confirmQuit && hoverR < 0 && boardInside(&bd, curR, curC)) {
-        HPEN p2 = CreatePen(PS_SOLID, 2, style == BOARD_STYLE_WORLD ? RGB(250, 204, 21) : RGB(37, 99, 235));
+        HPEN p2 = CreatePen(PS_SOLID, 2, style == BOARD_STYLE_PAPER ? RGB(37, 99, 235) : RGB(250, 204, 21));
         HGDIOBJ o2 = SelectObject(dc, p2);
         HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
         Rectangle(dc, bx + curC * cs, by + curR * cs, bx + curC * cs + cs + 1, by + curR * cs + cs + 1);
@@ -1229,7 +1342,7 @@ static void playerPanel(int y, int who, int idx, int active) {
     portraitCard(842, y + 26, 100, 120, who, active || matchOver ? PM_NORMAL : PM_DIM, active ? cc : C_LINE);
     int tx = 960;
     text(tx, y + 20, storyCharName(who), fH2, cc);
-    if (storyBoard(curCh()->part)->style == BOARD_STYLE_WORLD) {     /* quan den (nguoi choi) / trang (may) */
+    if (storyBoard(curCh()->part)->style != BOARD_STYLE_PAPER) {     /* quan da den (nguoi choi) / trang (may) */
         disc(tx + 8, y + 64, 9, idx == 0 ? RGB(20, 20, 22) : RGB(240, 238, 230));
         ring(tx + 8, y + 64, 9, 2, idx == 0 ? RGB(148, 163, 184) : RGB(120, 120, 120));
     } else {
@@ -1598,8 +1711,20 @@ static void dragonSilhouette(int cx, int cy, double s, COLORREF c, int carry, do
     polyF(horn, 3, c);
     POINT wingF[] = { DP(0, -10), DP(-10, -80 - 30 * flap), DP(-50, -120 - 40 * flap), DP(-40, -70 - 14 * flap), DP(-80, -60), DP(-30, -20) };
     polyF(wingF, 6, c);
-    POINT legs[] = { DP(20, 12), DP(30, 34), DP(40, 34), DP(34, 12) };
-    polyF(legs, 4, c);
+    POINT hind[] = { DP(-52, 4), DP(-34, 6), DP(-30, 26), DP(-40, 44), DP(-28, 56), DP(-48, 56), DP(-56, 40), DP(-60, 18) };
+    polyF(hind, 8, c);                                            /* chan sau: dui - ong - ban chan */
+    for (int k = 0; k < 3; k++) {
+        POINT cl[3] = { DP(-50 + k * 8, 54), DP(-46 + k * 8, 54), DP(-50 + k * 8 - 3, 62) };
+        polyF(cl, 3, c);                                          /* mong chan sau */
+    }
+    POINT fore2[] = { DP(2, 10), DP(14, 12), DP(18, 30), DP(10, 44), DP(2, 42), DP(6, 28) };
+    polyF(fore2, 6, mix(c, RGB(40, 0, 0), 0.25));                 /* chan truoc phia xa */
+    POINT legs[] = { DP(18, 8), DP(34, 10), DP(40, 26), DP(46, 34), DP(30, 36), DP(26, 24) };
+    polyF(legs, 6, c);                                            /* chan truoc gan: quap cong chua */
+    for (int k = 0; k < 3; k++) {
+        POINT cl[3] = { DP(28 + k * 6, 34), DP(32 + k * 6, 34), DP(29 + k * 6, 41) };
+        polyF(cl, 3, c);
+    }
     if (carry) {                                                    /* cong chua (vay hong) trong vuot rong */
         POINT dress[] = { DP(30, 34), DP(44, 34), DP(52, 66), DP(22, 66) };
         polyF(dress, 4, RGB(244, 114, 182));
@@ -1694,7 +1819,7 @@ static void drawPrologue(void) {
             backgroundDim(3, 0.35);
             int px = LW / 2 - 110, py = 70, pw = 220, ph = 264;
             disc(LW / 2, py + ph / 2, 200, mix(RGB(120, 40, 160), C_NIGHT, 0.55));
-            portraitCard(px, py, pw, ph, CH_PRINCESS, PM_NORMAL, RGB(168, 85, 247));
+            portraitCard(px, py, pw, ph, CH_PRINCESS, PM_SAD, RGB(168, 85, 247));   /* bi giam: buon, rom le */
             for (int k = 0; k <= 6; k++)                              /* song long pha le */
                 line(px - 20 + k * (pw + 40) / 6, py - 30, px - 20 + k * (pw + 40) / 6, py + ph + 24, 6,
                      mix(RGB(88, 28, 135), RGB(30, 10, 40), 0.3));

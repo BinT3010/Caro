@@ -100,16 +100,16 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - **Man thi dau**: ban co theo tung phan:
   | Phan | Ban co |
   |---|---|
-  | 1 - Lang Khoi Dau | **Giay da cuu 30 hang x 20 cot** (mep chay sem, vet loang, X muc xanh, O muc do) |
-  | 2 - Rung Suong Mu | Ban go soi co 15 x 15 |
-  | 3 - Vuong Do | Ban da khac rune 15 x 15 (luoi sang xanh, rune quanh vien, X vang / O bang) |
-  | 4 - Hac Long Son | **Ban hac dien thach**: 15 x 15 giao diem, van dung nham, 5 diem sao, toa do A-O / 1-15; **quan den / trang dat tai giao diem** (nguoi choi cam quan den, di truoc; may cam quan trang); **luat Gomoku chuan: chi DUNG 5 quan moi thang**, hang 6 quan tro len khong tinh (ca 2 ben, may cung danh theo luat nay) |
+  | 1 - Lang Khoi Dau | **Giay da cuu 30 hang x 20 cot**, **ke tay bang muc** (dong ke nghieng, run, day mong khong deu; X va O viet tay: net run, O meo khong khep tron), mep chay sem, vet loang |
+  | 2 - Rung Suong Mu | Ban go soi co 15 x 15, **quan da den / trang** |
+  | 3 - Vuong Do | Ban da khac rune 15 x 15 (luoi sang xanh, rune quanh vien), **quan da den / trang** |
+  | 4 - Hac Long Son | Ban da nui lua 15 x 15 (giong Phan 3, mau toi, luoi va rune do), **quan da den / trang**; luat caro thuong (5 quan tro len la thang) |
   Nhap chuot vao o (hoac mui ten + Enter) de danh; o dang tro duoc to sang, nuoc vua danh co cham vang,
   duong thang nhap nhay. Khung ben phai: chan dung + dong ho tung ben (het gio la thua), so nuoc, trang thai
   ("Luot cua ban" / "... dang suy nghi"). May tinh nuoc o luong rieng nen cua so khong bi dung hinh.
   U / nut "Di lai" (chi Phan 1), Esc / nut "Bo tran" (hoi lai; Y = bo, Enter/Esc = danh tiep; bo tran khong tinh ket qua).
-- Luat "dung 5 quan" cua Phan 4 ("Loi nguyen dung nam" cua ngon nui) duoc Kenji giai thich trong loi thoai dau chuong 16, co nhan
-  "Luat: dung 5 quan moi thang" o man chon chuong / man VS / man thi dau; tao hang 6 quan thi game bao "khong tinh thang".
+- Quan da (Phan 2-4): moi vien meo mo khong deu, mat san sui (cham dom sang / toi), co vet nut, bong do - nhin la biet da tu nhien;
+  nguoi choi cam da den, may cam da trang. Cot truyen khong con luat "dung 5 quan" (engine van ho tro, co test rieng).
 - Thang thi mo khoa chuong sau; thua hoac hoa thi "Dau lai". Tran cot truyen duoc ghi vao Lich su dau.
 - Vao **Cot truyen**, man dau tien la **dat ten tan binh** ngay trong cua so (go duoc tieng Viet co dau, khong goi y ten;
   Enter khi chua go thi nhac "Tan binh can co mot cai ten!"; Esc: giu ten cu).

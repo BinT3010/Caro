@@ -807,7 +807,7 @@ static void testStory(void) {
     /* ban co theo phan: phan 1 la giay vo 30 hang x 20 cot */
     CHECK(storyBoard(0)->rows == 30 && storyBoard(0)->cols == 20 && storyBoard(0)->style == BOARD_STYLE_PAPER);
     CHECK(storyBoard(1)->style == BOARD_STYLE_WOOD && storyBoard(2)->style == BOARD_STYLE_TOURNAMENT
-          && storyBoard(3)->style == BOARD_STYLE_WORLD);
+          && storyBoard(3)->style == BOARD_STYLE_TOURNAMENT);   /* Phan 4: ban da (khong con ban giao diem) */
     CHECK(storyBoard(-1) == storyBoard(0) && storyBoard(9) == storyBoard(0));
     int boardsOk = 1;
     for (int p = 0; p < STORY_PARTS; p++) {
@@ -955,8 +955,8 @@ static void testAnyBoard(void) {
     memset(g, 0, sizeof g);
     CHECK(aiChooseMoveGrid(AI_HARD, -1, &g[0][0], 30, 20, AI_MAX_COLS, 0, &r, &c) && r == 15 && c == 10);
     /* ---- luat Gomoku chuan (Phan 4): chi DUNG 5 quan moi thang ---- */
-    CHECK(storyBoard(3)->exactFive == 1 && storyBoard(0)->exactFive == 0 && storyBoard(1)->exactFive == 0
-          && storyBoard(2)->exactFive == 0);
+    CHECK(storyBoard(3)->exactFive == 0 && storyBoard(0)->exactFive == 0 && storyBoard(1)->exactFive == 0
+          && storyBoard(2)->exactFive == 0);                       /* cot truyen khong dung luat dung 5 (bo tu Phan 4) */
     /* hang 6 quan: luat tu do thang, luat dung 5 khong thang (bao lastOverline) */
     static const int six[][2] = { {7,0},{0,0}, {7,1},{0,2}, {7,2},{0,4}, {7,4},{0,6}, {7,5},{0,8}, {7,3} };
     boardInit(&b, 15, 15);
