@@ -1850,6 +1850,40 @@ static void proMap(void) {                                          /* ban do gi
     text(mx + 30, my + 22, tr(S_PRO_T5), fH1, ink);
 }
 
+/* Thanh kiem lon (gx, gy) = chan kiem, nghieng ang do, luoi dai len: luoi 2 me + ranh mau + mui nhon, chan kiem
+ * vuong goc voi luoi, chuoi quan da va num ngoc nam thang hang phia sau - moi bo phan theo cung 1 truc. */
+static void fatherSword(double gx, double gy, double ang, double len) {
+    double a = ang * 3.14159265 / 180, dx = cos(a), dy = sin(a), nx = -dy, ny = dx;
+    #define SP(t, o) { (LONG)(gx + dx * (t) + nx * (o)), (LONG)(gy + dy * (t) + ny * (o)) }
+    POINT shadow[5] = { SP(0, 11), SP(len - 36, 11), SP(len + 4, 2), SP(len - 36, -9), SP(0, -9) };
+    polyF(shadow, 5, RGB(20, 12, 16));                                 /* bong */
+    POINT blade[5] = { SP(0, 10), SP(len - 38, 10), SP(len, 0), SP(len - 38, -10), SP(0, -10) };
+    polyF(blade, 5, RGB(178, 188, 204));                               /* me duoi toi */
+    POINT top[4] = { SP(0, 0), SP(len, 0), SP(len - 38, -10), SP(0, -10) };
+    polyF(top, 4, RGB(232, 238, 246));                                 /* me tren sang */
+    line((int)(gx + dx * 14), (int)(gy + dy * 14), (int)(gx + dx * (len - 70)), (int)(gy + dy * (len - 70)), 3,
+         RGB(140, 152, 172));                                          /* ranh mau giua luoi */
+    line((int)(gx + dx * 20 - nx * 7), (int)(gy + dy * 20 - ny * 7), (int)(gx + dx * (len - 60) - nx * 7),
+         (int)(gy + dy * (len - 60) - ny * 7), 1, RGB(255, 255, 255));  /* anh sang chay doc luoi */
+    POINT guard[6] = { SP(-8, 52), SP(8, 46), SP(8, -46), SP(-8, -52), SP(-14, -40), SP(-14, 40) };
+    polyF(guard, 6, RGB(218, 160, 30));                                /* chan kiem vuong goc luoi */
+    line((int)(gx - dx * 3 + nx * 44), (int)(gy - dy * 3 + ny * 44), (int)(gx - dx * 3 - nx * 44),
+         (int)(gy - dy * 3 - ny * 44), 3, RGB(253, 230, 138));
+    disc((int)(gx - dx * 3), (int)(gy - dy * 3), 9, RGB(56, 140, 248));   /* ngoc xanh giua chan kiem */
+    POINT grip[4] = { SP(-14, 8), SP(-84, 8), SP(-84, -8), SP(-14, -8) };
+    polyF(grip, 4, RGB(110, 70, 40));                                  /* chuoi quan da */
+    for (int k = 0; k < 6; k++) {
+        double t = -20 - k * 11;
+        line((int)(gx + dx * t + nx * 8), (int)(gy + dy * t + ny * 8), (int)(gx + dx * (t - 6) - nx * 8),
+             (int)(gy + dy * (t - 6) - ny * 8), 2, RGB(70, 42, 22));
+    }
+    int px = (int)(gx - dx * 96), py = (int)(gy - dy * 96);             /* num kiem thang hang voi luoi */
+    disc(px, py, 15, RGB(218, 160, 30));
+    disc(px, py, 7, RGB(220, 38, 38));
+    disc(px - 2, py - 2, 2, RGB(255, 200, 200));
+    #undef SP
+}
+
 static void drawPrologue(void) {
     double t = (GetTickCount() - proStart) / 1000.0;
     switch (proIdx) {
@@ -1892,12 +1926,7 @@ static void drawPrologue(void) {
             int px = 150, py = 50, pw = 290, ph = 348;
             portraitCard(px, py, pw, ph, CH_YOU, PM_NORMAL, RGB(250, 204, 21));
             namePill(px + pw / 2, py + ph + 14, storyPlayerName(), charColor(CH_YOU), 1);
-            line(620, 120, 960, 360, 12, RGB(214, 222, 234));         /* thanh kiem cua cha */
-            line(620, 120, 960, 360, 4, RGB(255, 255, 255));
-            line(570, 190, 670, 50, 12, RGB(250, 204, 21));
-            line(560, 76, 606, 142, 14, RGB(120, 80, 44));
-            disc(552, 66, 14, RGB(250, 204, 21));
-            disc(552, 66, 6, RGB(220, 38, 38));
+            fatherSword(640, 134, 35.0, 400);                         /* thanh kiem cua cha */
             break;
         }
         default:
