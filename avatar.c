@@ -1316,8 +1316,8 @@ static HBITMAP renderPixel(int who, int mode) {
 #define SPR_FILE L"assets\\nhan-vat.png"
 #define SPR_COLS 5
 #define SPR_K 2                       /* tam anh da phong 2 lan + lam net (toa do thiet ke goc x SPR_K) */
-#define SPR_W (153 * SPR_K)
-#define SPR_H (145 * SPR_K)
+#define SPR_W (208 * SPR_K)
+#define SPR_H (228 * SPR_K)
 static struct { unsigned *px; int w, h, tried; } spr;
 
 typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
@@ -1412,15 +1412,15 @@ static HBITMAP spriteBitmap(int who, int mode) {
             d[y * SPR_W + x] = c;
         }
     if (mode == AV_SAD && who == CH_PRINCESS) {                           /* bi giam: rom le, mieng meu xuong */
-        /* toa do theo o goc 153 x 145; moi diem goc = SPR_K x SPR_K diem */
+        /* toa do theo o goc 208 x 228; moi diem goc = SPR_K x SPR_K diem */
         #define SP_(X, Y, C) for (int j_ = 0; j_ < SPR_K; j_++) for (int i_ = 0; i_ < SPR_K; i_++)                                  d[((Y) * SPR_K + j_) * SPR_W + (X) * SPR_K + i_] = (C)
-        unsigned skin = d[(62 * SPR_K) * SPR_W + 76 * SPR_K], tear = 0x8CD2FA, dark = 0x5A2832;
-        for (int x = 69; x <= 83; x++) for (int y = 64; y <= 71; y++) { SP_(x, y, skin); }   /* xoa mieng cuoi */
-        SP_(72, 68, dark); SP_(73, 67, dark);                             /* mieng meu: 2 khoe xuong */
-        for (int x = 74; x <= 77; x++) { SP_(x, 66, dark); }
-        SP_(78, 67, dark); SP_(79, 68, dark);
-        for (int y = 61; y <= 67; y++) { SP_(66, y, tear); SP_(67, y, tear); }   /* giot nuoc mat */
-        SP_(66, 68, 0xFFFFFF);
+        unsigned skin = d[(95 * SPR_K) * SPR_W + 103 * SPR_K], tear = 0x8CD2FA, dark = 0x5A2832;
+        for (int x = 95; x <= 111; x++) for (int y = 98; y <= 106; y++) { SP_(x, y, skin); }   /* xoa mieng cuoi */
+        SP_(97, 105, dark); SP_(98, 104, dark); SP_(99, 103, dark);       /* mieng meu: 2 khoe xuong */
+        for (int x = 100; x <= 106; x++) { SP_(x, 102, dark); }
+        SP_(107, 103, dark); SP_(108, 104, dark); SP_(109, 105, dark);
+        for (int y = 86; y <= 96; y++) { SP_(85, y, tear); SP_(86, y, tear); }   /* giot nuoc mat duoi mat trai */
+        SP_(85, 97, 0xFFFFFF); SP_(86, 97, tear);
         #undef SP_
     }
     return hb;
