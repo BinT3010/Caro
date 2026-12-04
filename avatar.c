@@ -9,10 +9,10 @@
 #include <windows.h>
 #include <string.h>
 #include <stdlib.h>
+#include <wchar.h>
 #include "avatar.h"
 #include "story.h"
 
-#define AV_SS 3                 /* ve gap 3 lan roi thu nho -> net vien muot */
 
 static HDC g;                   /* DC dang ve */
 static int gMode;
@@ -244,7 +244,7 @@ static const Look LOOKS[CH_COUNT] = {
 
 static const Look *L_;      /* nhan vat dang ve */
 #define EDGE(c) darker(c, 0.45)  /* mau vien cua 1 vung */
-#define LW 3                /* do day vien */
+static int LW = 3;          /* do day vien (pixel art: day hon de vien con lai sau khi thu nho) */
 
 /* ---------------- tung phan ---------------- */
 
@@ -1240,8 +1240,25 @@ typedef struct { int who, mode, pw, ph; HBITMAP bmp; } Cached;
 static Cached cache[48];
 static int cacheN, cacheNext;
 
-static HBITMAP renderBitmap(int who, int mode, int pw, int ph) {
-    int bw = pw * AV_SS, bh = ph * AV_SS;
+/* ---------------- chan dung kieu PIXEL ART ----------------
+ * Ve hinh vector chi tiet o luoi nho AVP_W x AVP_H diem (moi diem = AVP_SS x AVP_SS mau thu), moi diem lay MAU
+ * XUAT HIEN NHIEU NHAT trong o (khong trung binh -> canh sac, giu net vien), ep ve bang mau han che, roi phong
+ * len bang lang gieng gan nhat (khong lam min) -> diem anh vuong nhu game pixel ngay xua, hop voi sanh cho. */
+#define AVP_W 60
+#define AVP_H 72
+#define AVP_SS 4
+#define AVP_STEP 24                                   /* ep moi kenh mau ve buoc 24 -> it mau, mang mau ro */
+
+static unsigned posterize(unsigned c) {
+    unsigned r = (c >> 16) & 255, g2 = (c >> 8) & 255, b2 = c & 255;
+    r = r / AVP_STEP * AVP_STEP + AVP_STEP / 2; if (r > 255) r = 255;
+    g2 = g2 / AVP_STEP * AVP_STEP + AVP_STEP / 2; if (g2 > 255) g2 = 255;
+    b2 = b2 / AVP_STEP * AVP_STEP + AVP_STEP / 2; if (b2 > 255) b2 = 255;
+    return (r << 16) | (g2 << 8) | b2;
+}
+
+static HBITMAP renderPixel(int who, int mode) {
+    int bw = AVP_W * AVP_SS, bh = AVP_H * AVP_SS;
     BITMAPINFO bi;
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
@@ -1257,27 +1274,33 @@ static HBITMAP renderBitmap(int who, int mode, int pw, int ph) {
     SetGraphicsMode(mem, GM_ADVANCED);
     XFORM xf = { (FLOAT)bw / AV_UW, 0, 0, (FLOAT)bh / AV_UH, 0, 0 };
     SetWorldTransform(mem, &xf);
+    LW = 7;                                          /* vien day ~2 diem anh pixel: net vien ro kieu sprite */
     avatarPaint(mem, who, mode);
+    LW = 3;
     GdiFlush();
-    bi.bmiHeader.biWidth = pw;
-    bi.bmiHeader.biHeight = -ph;
+    bi.bmiHeader.biWidth = AVP_W;
+    bi.bmiHeader.biHeight = -AVP_H;
     HBITMAP hs = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &smallBits, NULL, 0);
-    if (hs) {                                         /* thu nho: trung binh moi o AV_SS x AV_SS */
-        const unsigned char *src = (const unsigned char *)bigBits;
-        unsigned char *dst = (unsigned char *)smallBits;
-        for (int y = 0; y < ph; y++)
-            for (int x = 0; x < pw; x++) {
-                int sum[3] = { 0, 0, 0 };
-                for (int dy = 0; dy < AV_SS; dy++)
-                    for (int dx = 0; dx < AV_SS; dx++) {
-                        const unsigned char *p = src + ((size_t)(y * AV_SS + dy) * bw + (x * AV_SS + dx)) * 4;
-                        sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2];
+    if (hs) {
+        const unsigned *src = (const unsigned *)bigBits;
+        unsigned *dst = (unsigned *)smallBits;
+        for (int y = 0; y < AVP_H; y++)
+            for (int x = 0; x < AVP_W; x++) {
+                unsigned col[AVP_SS * AVP_SS];
+                int cnt[AVP_SS * AVP_SS], n = 0, best = 0;
+                for (int dy = 0; dy < AVP_SS; dy++)
+                    for (int dx = 0; dx < AVP_SS; dx++) {
+                        unsigned c = posterize(src[(size_t)(y * AVP_SS + dy) * bw + (x * AVP_SS + dx)] & 0xFFFFFF);
+                        int k = 0;
+                        while (k < n && col[k] != c) k++;
+                        if (k == n) { col[n] = c; cnt[n] = 0; n++; }
+                        cnt[k]++;
                     }
-                unsigned char *q = dst + ((size_t)y * pw + x) * 4;
-                q[0] = (unsigned char)(sum[0] / (AV_SS * AV_SS));
-                q[1] = (unsigned char)(sum[1] / (AV_SS * AV_SS));
-                q[2] = (unsigned char)(sum[2] / (AV_SS * AV_SS));
-                q[3] = 255;
+                for (int k = 1; k < n; k++)
+                    if (cnt[k] > cnt[best] || (cnt[k] == cnt[best] && (col[k] & 0xFF) + ((col[k] >> 8) & 0xFF) + ((col[k] >> 16) & 0xFF)
+                                                < (col[best] & 0xFF) + ((col[best] >> 8) & 0xFF) + ((col[best] >> 16) & 0xFF)))
+                        best = k;                        /* hoa: uu tien mau toi (giu net vien) */
+                dst[(size_t)y * AVP_W + x] = col[best] | 0xFF000000u;
             }
     }
     SelectObject(mem, old);
@@ -1286,28 +1309,168 @@ static HBITMAP renderBitmap(int who, int mode, int pw, int ph) {
     return hs;
 }
 
+/* ---------------- chan dung tu tam anh sprite (assets/nhan-vat.png) ----------------
+ * Tam anh 5 cot x 4 hang, moi o SPR_W x SPR_H diem, dung thu tu nhan vat trong story.h (CH_YOU ... CH_KING),
+ * nhan vat pixel dung toan than, chan cham day o. Doc bang GDI+ (goi dong qua gdiplus.dll). Khong co file thi
+ * ve chan dung bang code nhu cu (renderPixel). */
+#define SPR_FILE L"assets\\nhan-vat.png"
+#define SPR_COLS 5
+#define SPR_W 153
+#define SPR_H 145
+static struct { unsigned *px; int w, h, tried; } spr;
+
+typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
+typedef struct { UINT w, h; INT stride; INT fmt; void *scan0; UINT_PTR reserved; } GpBits;
+typedef struct { INT x, y, w, h; } GpRect;
+
+static void loadSprites(void) {
+    if (spr.tried) return;
+    spr.tried = 1;
+    WCHAR full[MAX_PATH];
+    wcscpy(full, SPR_FILE);
+    if (GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) {        /* thu canh file .exe */
+        DWORD n = GetModuleFileNameW(NULL, full, MAX_PATH);
+        while (n > 0 && full[n - 1] != L'\\' && full[n - 1] != L'/') n--;
+        full[n] = 0;
+        if (wcslen(full) + wcslen(SPR_FILE) + 1 > MAX_PATH) return;
+        wcscat(full, SPR_FILE);
+        if (GetFileAttributesW(full) == INVALID_FILE_ATTRIBUTES) return;
+    }
+    HMODULE gp = LoadLibraryW(L"gdiplus.dll");
+    if (!gp) return;
+    typedef int (WINAPI *FStart)(ULONG_PTR *, const GpStartIn *, void *);
+    typedef void (WINAPI *FStop)(ULONG_PTR);
+    typedef int (WINAPI *FLoad)(const WCHAR *, void **);
+    typedef int (WINAPI *FDim)(void *, UINT *);
+    typedef int (WINAPI *FLock)(void *, const GpRect *, UINT, INT, GpBits *);
+    typedef int (WINAPI *FUnlock)(void *, GpBits *);
+    typedef int (WINAPI *FDispose)(void *);
+    FStart start = (FStart)(void *)GetProcAddress(gp, "GdiplusStartup");
+    FStop stop = (FStop)(void *)GetProcAddress(gp, "GdiplusShutdown");
+    FLoad load = (FLoad)(void *)GetProcAddress(gp, "GdipCreateBitmapFromFile");
+    FDim getW = (FDim)(void *)GetProcAddress(gp, "GdipGetImageWidth");
+    FDim getH = (FDim)(void *)GetProcAddress(gp, "GdipGetImageHeight");
+    FLock lock = (FLock)(void *)GetProcAddress(gp, "GdipBitmapLockBits");
+    FUnlock unlock = (FUnlock)(void *)GetProcAddress(gp, "GdipBitmapUnlockBits");
+    FDispose dispose = (FDispose)(void *)GetProcAddress(gp, "GdipDisposeImage");
+    ULONG_PTR token = 0;
+    GpStartIn in = { 1, NULL, FALSE, FALSE };
+    if (start && stop && load && getW && getH && lock && unlock && dispose && start(&token, &in, NULL) == 0) {
+        void *bmp = NULL;
+        UINT iw = 0, ih = 0;
+        if (load(full, &bmp) == 0 && bmp && getW(bmp, &iw) == 0 && getH(bmp, &ih) == 0
+            && (int)iw >= SPR_COLS * SPR_W && (int)ih >= ((CH_COUNT + SPR_COLS - 1) / SPR_COLS) * SPR_H) {
+            GpRect r = { 0, 0, (INT)iw, (INT)ih };
+            GpBits bits;
+            if (lock(bmp, &r, 1, 0x26200A /* 32bpp ARGB */, &bits) == 0) {
+                spr.px = (unsigned *)malloc((size_t)iw * ih * 4);
+                if (spr.px) {
+                    for (UINT y = 0; y < ih; y++)
+                        memcpy(spr.px + (size_t)y * iw, (unsigned char *)bits.scan0 + (size_t)y * bits.stride, (size_t)iw * 4);
+                    spr.w = (int)iw;
+                    spr.h = (int)ih;
+                }
+                unlock(bmp, &bits);
+            }
+        }
+        if (bmp) dispose(bmp);
+        stop(token);
+    }
+    FreeLibrary(gp);
+}
+
+/* Lay o cua nhan vat thanh bitmap rieng theo kieu ve: thuong / buon (cong chua rom le, mieng meu) /
+ * dang nghe (xam nhat) / chua mo khoa (bong toi). */
+static HBITMAP spriteBitmap(int who, int mode) {
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = SPR_W;
+    bi.bmiHeader.biHeight = -SPR_H;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    void *bits = NULL;
+    HBITMAP hb = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!hb) return NULL;
+    unsigned *d = (unsigned *)bits;
+    int sx = (who % SPR_COLS) * SPR_W, sy = (who / SPR_COLS) * SPR_H;
+    unsigned bg = spr.px[(size_t)(sy + 6) * spr.w + sx + 6] & 0xFFFFFF;   /* mau nen o */
+    for (int y = 0; y < SPR_H; y++)
+        for (int x = 0; x < SPR_W; x++) {
+            unsigned c = spr.px[(size_t)(sy + y) * spr.w + sx + x] & 0xFFFFFF;
+            int r = (c >> 16) & 255, g2 = (c >> 8) & 255, b = c & 255;
+            if (mode == AV_DIM) {                                         /* nhan vat dang nghe: xam nhat */
+                int v = (int)(58 + (0.30 * r + 0.59 * g2 + 0.11 * b) * 150 / 255);
+                c = ((unsigned)v << 16) | ((unsigned)(v + 3) << 8) | (unsigned)(v + 10 > 255 ? 255 : v + 10);
+            } else if (mode == AV_SHADOW) {                               /* chua mo khoa: bong toi */
+                int br = (int)((bg >> 16) & 255), bgg = (int)((bg >> 8) & 255), bb = (int)(bg & 255);
+                int dist = abs(r - br) + abs(g2 - bgg) + abs(b - bb);
+                c = dist > 26 ? RGB(44, 50, 68) : RGB(14, 18, 30);            /* bong lien khoi (nguong thap: toc toi van tinh) */
+                c = ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
+            }
+            d[y * SPR_W + x] = c;
+        }
+    if (mode == AV_SAD && who == CH_PRINCESS) {                           /* bi giam: rom le, mieng meu xuong */
+        unsigned skin = d[62 * SPR_W + 76], tear = 0x8CD2FA, dark = 0x5A2832;
+        for (int x = 69; x <= 83; x++) for (int y = 64; y <= 71; y++) d[y * SPR_W + x] = skin;   /* xoa mieng cuoi */
+        d[68 * SPR_W + 72] = dark; d[67 * SPR_W + 73] = dark;            /* mieng meu: 2 khoe xuong */
+        for (int x = 74; x <= 77; x++) d[66 * SPR_W + x] = dark;
+        d[67 * SPR_W + 78] = dark; d[68 * SPR_W + 79] = dark;
+        for (int y = 61; y <= 67; y++) { d[y * SPR_W + 66] = tear; d[y * SPR_W + 67] = tear; }   /* giot nuoc mat */
+        d[68 * SPR_W + 66] = 0xFFFFFF;
+    }
+    return hb;
+}
+
 void avatarDraw(HDC dc, int x, int y, int w, int h, int who, int mode, double scale) {
-    int pw = (int)(w * scale + 0.5), ph = (int)(h * scale + 0.5);
-    if (pw < 8 || ph < 8) return;
+    (void)scale;
+    loadSprites();
+    if (spr.px && who >= 0 && who < CH_COUNT && w >= 8 && h >= 8) {   /* ve sprite tu tam anh */
+        HBITMAP bmp = NULL;
+        for (int i = 0; i < cacheN; i++)
+            if (cache[i].who == who && cache[i].mode == mode && cache[i].pw == SPR_W) { bmp = cache[i].bmp; break; }
+        if (!bmp) {
+            bmp = spriteBitmap(who, mode);
+            if (!bmp) return;
+            int slot = cacheN < (int)(sizeof cache / sizeof cache[0]) ? cacheN++ : cacheNext++ % (int)(sizeof cache / sizeof cache[0]);
+            if (cache[slot].bmp) DeleteObject(cache[slot].bmp);
+            cache[slot].who = who; cache[slot].mode = mode; cache[slot].pw = SPR_W; cache[slot].ph = SPR_H; cache[slot].bmp = bmp;
+        }
+        HDC src = CreateCompatibleDC(dc);
+        HGDIOBJ old = SelectObject(src, bmp);
+        /* phu kin khung (lay ti le lon hon), cat bot 2 ben / phan nen tren, giu nhan vat giua va cham day */
+        double k = (double)w / SPR_W > (double)h / SPR_H ? (double)w / SPR_W : (double)h / SPR_H;
+        int sw = (int)(w / k + 0.5), sh = (int)(h / k + 0.5);
+        if (sw > SPR_W) sw = SPR_W;
+        if (sh > SPR_H) sh = SPR_H;
+        SetStretchBltMode(dc, COLORONCOLOR);                             /* giu diem anh vuong */
+        StretchBlt(dc, x, y, w, h, src, (SPR_W - sw) / 2, SPR_H - sh, sw, sh, SRCCOPY);
+        SelectObject(src, old);
+        DeleteDC(src);
+        return;
+    }
+    if (w < 8 || h < 8) return;
     HBITMAP bmp = NULL;
     for (int i = 0; i < cacheN; i++)
-        if (cache[i].who == who && cache[i].mode == mode && cache[i].pw == pw && cache[i].ph == ph) { bmp = cache[i].bmp; break; }
+        if (cache[i].who == who && cache[i].mode == mode) { bmp = cache[i].bmp; break; }
     if (!bmp) {
-        bmp = renderBitmap(who, mode, pw, ph);
+        bmp = renderPixel(who, mode);
         if (!bmp) return;
         int slot = cacheN < (int)(sizeof cache / sizeof cache[0]) ? cacheN++ : cacheNext++ % (int)(sizeof cache / sizeof cache[0]);
         if (cache[slot].bmp) DeleteObject(cache[slot].bmp);
-        cache[slot].who = who; cache[slot].mode = mode; cache[slot].pw = pw; cache[slot].ph = ph; cache[slot].bmp = bmp;
+        cache[slot].who = who; cache[slot].mode = mode; cache[slot].pw = AVP_W; cache[slot].ph = AVP_H; cache[slot].bmp = bmp;
     }
     HDC src = CreateCompatibleDC(dc);
     HGDIOBJ old = SelectObject(src, bmp);
-    SetStretchBltMode(dc, COLORONCOLOR);
-    StretchBlt(dc, x, y, w, h, src, 0, 0, pw, ph, SRCCOPY);   /* dc co phep phong to -> 1 diem anh / 1 diem anh */
+    SetStretchBltMode(dc, COLORONCOLOR);                 /* phong to giu diem anh vuong (khong lam min) */
+    StretchBlt(dc, x, y, w, h, src, 0, 0, AVP_W, AVP_H, SRCCOPY);
     SelectObject(src, old);
     DeleteDC(src);
 }
 
 void avatarFreeCache(void) {
+    free(spr.px);
+    memset(&spr, 0, sizeof spr);
     for (int i = 0; i < cacheN; i++) if (cache[i].bmp) DeleteObject(cache[i].bmp);
     memset(cache, 0, sizeof cache);
     cacheN = cacheNext = 0;

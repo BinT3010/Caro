@@ -116,7 +116,8 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - Dat ten xong la **phan mo dau**: 5 tranh minh hoa + loi dan truyen hien dan tung chu (Vuong quoc Caro va An Ngu Tinh;
   dem trang mau rong cap cong chua; cong chua trong long pha le den; ban la ai - chan dung hiep si + ten ban dat;
   ban do giay da lo trinh 4 vung = nhiem vu). Enter / nhap chuot / nut "Tiep": tranh sau; Esc / "Bo qua": vao man chon chuong.
-  Chan dung theo phong cach fantasy: mat vua phai (khong to kieu chibi); phan dien (Ba, Phong, Dai phap su Khoi, Ky si ao den)
+  Chan dung la **sprite pixel art toan than** lay tu `assets/nhan-vat.png` (5 x 4 o, moi o 153 x 145, dung thu tu nhan vat
+  trong story.h); khong co file thi ve bang code (pixel hoa chan dung vector). Theo phong cach fantasy: mat vua phai (khong to kieu chibi); phan dien (Ba, Phong, Dai phap su Khoi, Ky si ao den)
   co mat hep xech phat sang, nhech mep lo rang nanh, nen the toi, Ky si ao den co mu giap 2 sung.
   Loi dan truyen nam trong `story.c` (storyPrologue). Nhan vat chinh la hiep si tre: giap thep, ao khoac xanh huy hieu
   Ngu Tinh, ho vai vien vang, ao choang do, kiem sau lung, vong bac gan ngoc xanh tren tran.
