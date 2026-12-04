@@ -136,6 +136,9 @@ static void spike(int x0, int y0, int x1, int y1, int tx, int ty) {
 }
 
 static const DragonPose *P;              /* tu the dang ve */
+static int LAYER;                        /* DRAGON_ALL / DRAGON_BODY / DRAGON_HEAD */
+#define DRAW_BODY (LAYER != DRAGON_HEAD)
+#define DRAW_HEAD (LAYER != DRAGON_BODY)
 #define PI_ 3.14159265358979
 
 /* Bien doi them (nhan trai) quanh diem (px, py): xoay deg do / co gian sx, sy. */
@@ -150,7 +153,20 @@ static void xfScale(double px, double py, double sx, double sy) {
 }
 #define HEAD_PIVOT_X 110                     /* goc co (xoay dau + co khi gac dau ngu) */
 #define HEAD_PIVOT_Y 150
-static double headAngle(void) { return -54.0 * (1 - P->rise); }
+/* Luc ngu (rise = 0): dau ha xuong nam ngang, cam ty len chu (mep tren chu = y 182), mat ngang chu "RO";
+ * co thu ngan lai sat vai. Ngoi day (rise = 1): tu the goc. */
+#define SLEEP_DX 52.0
+#define SLEEP_DY 150.0
+static void headTransform(void) {
+    double k = 1 - P->rise;
+    XFORM t = { 1, 0, 0, 1, (FLOAT)(SLEEP_DX * k), (FLOAT)(SLEEP_DY * k) };
+    ModifyWorldTransform(dc, &t, MWT_LEFTMULTIPLY);
+    xfRotate(60, 70, 6.0 * k);                   /* mom hoi chuc xuong */
+}
+static void neckTransform(void) {
+    double k = 1 - P->rise;
+    xfScale(HEAD_PIVOT_X, HEAD_PIVOT_Y, 1 - 0.9 * k, 1 - 0.95 * k);  /* co rut han vao vai (dau ty duoi nguc) */
+}
 static void wingFold(double px, double py) { xfScale(px, py, 0.55 + 0.45 * P->wing, 0.22 + 0.78 * P->wing); }
 
 static void dragonVector(int bladeY) {
@@ -158,6 +174,7 @@ static void dragonVector(int bladeY) {
     const COLORREF hiR = RGB(236, 92, 70), midR = RGB(176, 30, 30), loR = RGB(84, 10, 14);
 
     /* ---- canh xa (sau than, toi hon) ---- */
+    if (DRAW_BODY) {
     SaveDC(dc);
     wingFold(150, 112);                            /* canh cup lai khi ngu */
     POINT farWing[] = { { 150, 112 },
@@ -251,9 +268,11 @@ static void dragonVector(int bladeY) {
     polyF(foot, 6, RGB(150, 24, 26), DR_DARK, 2);
     talon(236, 184, 14, -1); talon(248, 186, 15, -1); talon(260, 184, 13, 1);
 
+    }                                              /* het nhom than (phan 1) */
     /* ---- co cong chu S, vay bung kem phia truoc ---- */
+    if (DRAW_HEAD && P->rise > 0.15) {           /* ngu say: dau nam ty duoi nguc, khong thay co */
     SaveDC(dc);
-    xfRotate(HEAD_PIVOT_X, HEAD_PIVOT_Y, headAngle());
+    neckTransform();
     POINT neck[] = { { 104, 158 },
                      { 84, 132 }, { 70, 106 }, { 66, 84 },
                      { 72, 72 }, { 82, 66 }, { 92, 64 },
@@ -277,8 +296,10 @@ static void dragonVector(int bladeY) {
         spike(x - 2, y + 6, x + 8, y + 10, x + 12, y - 6);
     }
     RestoreDC(dc, -1);
+    }
 
     /* ---- 2 chan truoc vuon xuong quap lay luoi kiem (bladeY: tam luoi kiem) ---- */
+    if (DRAW_BODY)
     for (int leg = 0; leg < 2; leg++) {
         int dx = leg == 0 ? -26 : 0;               /* chan xa (toi hon) ve truoc, chan gan sau */
         COLORREF h0 = leg == 0 ? RGB(170, 36, 32) : hiR, h1 = leg == 0 ? RGB(110, 16, 20) : midR, h2 = leg == 0 ? RGB(60, 8, 12) : loR;
@@ -299,11 +320,14 @@ static void dragonVector(int bladeY) {
             talon(tx + 4, bladeY - 5, 16, t == 2 ? 1 : -1);
         }
     }
+    if (DRAW_BODY) {
     POINT armHi[] = { { 118, 134 }, { 130, 128 }, { 146, 130 }, { 152, 142 } };
     curveP(armHi, 4, RGB(250, 140, 110), 2);
+    }
+    if (!DRAW_HEAD) { RestoreDC(dc, -1); return; }
 
     SaveDC(dc);
-    xfRotate(HEAD_PIVOT_X, HEAD_PIVOT_Y, headAngle());
+    headTransform();
     /* ---- sung (sau dau) ---- */
     POINT horn2[] = { { 78, 46 }, { 92, 28 }, { 108, 14 }, { 126, 2 }, { 114, 20 }, { 100, 36 }, { 88, 54 } };
     shade3(horn2, 7, RGB(214, 200, 168), RGB(160, 136, 100), RGB(96, 76, 52), 2, 54, 2);
@@ -438,7 +462,12 @@ unsigned *pixelDragonRender(double kv, int bladeY, int *w, int *h, int *ox, int 
 }
 
 unsigned *pixelDragonRenderPose(double kv, int bladeY, const DragonPose *pose, int *w, int *h, int *ox, int *oy) {
+    return pixelDragonRenderLayer(kv, bladeY, pose, DRAGON_ALL, w, h, ox, oy);
+}
+
+unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, int layer, int *w, int *h, int *ox, int *oy) {
     P = pose;
+    LAYER = layer;
     int W = (int)ceil((PD_X1 - PD_X0) * kv), H = (int)ceil((PD_Y1 - PD_Y0) * kv);
     int bw = W * PD_SS, bh = H * PD_SS;
     BITMAPINFO bi;

@@ -591,11 +591,13 @@ static void drawCastleLife(void) {
 /* ================= chu CARO + kiem (pixel art) ================= */
 static unsigned char titleMask[VH][VW];
 #define DR_FRAMES 32                             /* 32 khung / chu ky 4 giay (8 hinh/giay: dung chat pixel art) */
-static unsigned *drFrame[DR_FRAMES];             /* sprite rong pixel theo tung tu the (0xAARRGGBB) */
+static unsigned *drFrame[DR_FRAMES];             /* lop than rong pixel theo tung tu the (0xAARRGGBB) */
+static unsigned *drHeadF[DR_FRAMES];             /* lop co + dau (ve sau chu R -> nam len chu khi ngu) */
 static int drSleep[DR_FRAMES];                   /* khung dang ngu (ve "z z") */
 static unsigned *drSpr;                          /* khung dang hien */
 static int drW, drH, drX, drY, drOX, drOY;       /* kich thuoc, goc tren-trai tren khung, goc toa do thiet ke */
 static double drKv;
+static int drForceFrame = -1;                    /* (chi de ve thu offscreen) >= 0: ep khung nay */
 static int titleW, titleH;
 static int letterL[4], letterR[4];               /* mep trai / phai tung chu (toa do trong mat na) */
 
@@ -707,7 +709,8 @@ static void drawTitle(void) {
         for (int f = 0; f < DR_FRAMES; f++) {
             DragonPose ps;
             dragonPoseAt(f * DRAGON_CYCLE / DR_FRAMES, &ps);
-            drFrame[f] = pixelDragonRenderPose(kv, bladeY, &ps, &drW, &drH, &sox, &soy);
+            drFrame[f] = pixelDragonRenderLayer(kv, bladeY, &ps, DRAGON_BODY, &drW, &drH, &sox, &soy);
+            drHeadF[f] = pixelDragonRenderLayer(kv, bladeY, &ps, DRAGON_HEAD, &drW, &drH, &sox, &soy);
             drSleep[f] = ps.rise < 0.05 && ps.eye < 0.5;
         }
         drKv = kv;
@@ -718,6 +721,7 @@ static void drawTitle(void) {
     }
     /* theo dong ho he thong (khong theo so nhip timer, vi timer Windows tre ~15 ms) -> dung 4 giay / chu ky */
     int fr = (int)((GetTickCount() % (DWORD)(DRAGON_CYCLE * 1000)) / (DWORD)(DRAGON_CYCLE * 1000 / DR_FRAMES)) % DR_FRAMES;
+    if (drForceFrame >= 0) fr = drForceFrame % DR_FRAMES;
     drSpr = drFrame[fr];
     drawSword(ox - 26, ox + titleW + 16, cy);
     for (int L = 1; L <= 3; L += 2)
@@ -736,7 +740,7 @@ static void drawTitle(void) {
             }
     if (drSpr && drSleep[fr]) {                   /* ngu: chu "z" pixel bay len tu dau rong */
         static const char *Z[2][5] = { { "###", "..#", ".#.", "#..", "###" }, { "####", "...#", "..#.", ".#..", "####" } };
-        int hx = drX + drOX - (int)(6 * drKv), hy = drY + drOY + (int)(84 * drKv);
+        int hx = drX + drOX + (int)(84 * drKv), hy = drY + drOY + (int)(122 * drKv);
         for (int k = 0; k < 2; k++) {
             int ph = (int)((tick + k * 9) % 18), zx = hx - k * 7 - ph / 3, zy = hy - k * 8 - ph;
             int big = k == 1, rows = 5, cols = big ? 4 : 3;
@@ -754,6 +758,12 @@ static void drawTitle(void) {
                 else if (i == letterL[2] || !titleMask[j][i - 1]) c = mixx(c, RGBX(255, 255, 255), 0.4);
                 else if (j + 1 >= titleH || !titleMask[j + 1][i]) c = RGBX(110, 56, 14);
                 pset(ox + i, oy + j, c);
+            }
+    if (drHeadF[fr])                              /* co + dau ve cuoi: khi ngu, ca dau nam han len chu "RO" */
+        for (int j = 0; j < drH; j++)
+            for (int i = 0; i < drW; i++) {
+                unsigned c = drHeadF[fr][j * drW + i];
+                if (c >> 24) pset(drX + i, drY + j, c & 0xFFFFFF);
             }
 }
 
@@ -1186,7 +1196,7 @@ void guiLobbyShutdown(void) {
     fbBmp = NULL;
     free(bg);
     bg = NULL;
-    for (int f = 0; f < DR_FRAMES; f++) { free(drFrame[f]); drFrame[f] = NULL; }
+    for (int f = 0; f < DR_FRAMES; f++) { free(drFrame[f]); free(drHeadF[f]); drFrame[f] = drHeadF[f] = NULL; }
     drSpr = NULL;
     for (int a = 0; a < SH_SIZES; a++) for (int k = 0; k < SH_FR; k++) { free(shFrame[a][k].m); shFrame[a][k].m = NULL; }
     HFONT all[] = { fText, fSmall };

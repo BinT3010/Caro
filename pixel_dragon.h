@@ -15,3 +15,7 @@ typedef struct { double rise, eye, jaw, fire, wing; } DragonPose;
 void dragonPoseAt(double t, DragonPose *p);
 /* Nhu pixelDragonRender nhung ve theo tu the p (kich thuoc / goc sprite giong het moi tu the). */
 unsigned *pixelDragonRenderPose(double kv, int bladeY, const DragonPose *p, int *w, int *h, int *ox, int *oy);
+/* Chi ve 1 lop: DRAGON_ALL ca con, DRAGON_BODY than + canh + chan + duoi, DRAGON_HEAD co + dau (+ lua).
+ * Sanh cho ve than truoc, ve lai chu R, roi ve dau len tren -> luc ngu dau nam han len chu "RO". */
+enum { DRAGON_ALL, DRAGON_BODY, DRAGON_HEAD };
+unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *p, int layer, int *w, int *h, int *ox, int *oy);
