@@ -723,13 +723,14 @@ static void testStory(void) {
         unsigned avgN, avgS;
         int nN = avatarColors(c, AV_NORMAL, &avgN);
         avatarColors(c, AV_SHADOW, &avgS);
-        if (nN < 40 || avgS >= avgN) { charsOk = 0; printf("    chan dung %d sai (%d mau)\n", c, nN); }
+        if (nN < 12 || avgS >= avgN) {   /* sprite pixel art: bang mau han che (~16-32 mau) */
+            charsOk = 0; printf("    chan dung %d sai (%d mau)\n", c, nN); }
     }
     langSet(LANG_VI);
     CHECK(charsOk);
     avatarFreeCache();
     CHECK(strcmp(storyCharName(CH_YOU), settings.name[0]) == 0 && strcmp(storyCharName(CH_NARRATOR), "") == 0);
-    CHECK(strcmp(storyCharName(CH_ONGTU), "Ẩn sĩ Tư") == 0);
+    CHECK(strcmp(storyCharName(CH_HERMIT), "Ẩn sĩ") == 0);
 
     /* 20 chuong: du lieu hop le, loi thoai du 2 ngon ngu va vua khung */
     int dataOk = 1;
@@ -774,7 +775,7 @@ static void testStory(void) {
     /* ten theo ngon ngu, chu tren man hinh vua cho */
     langSet(LANG_EN);
     CHECK(strcmp(storyText(storyGet(0)->title), "The oath under the oak") == 0 && strcmp(storyPartName(3), "Part 4 - Dragon Peak") == 0);
-    CHECK(strcmp(storyCharName(CH_ONGTU), "Hermit Tu") == 0);
+    CHECK(strcmp(storyCharName(CH_HERMIT), "The Hermit") == 0);
     langSet(LANG_VI);
     CHECK(strcmp(storyText(storyGet(0)->title), "Lời thề dưới gốc sồi") == 0 && strcmp(storyPartName(0), "Phần 1 - Làng Khởi Đầu") == 0);
     CHECK(strcmp(storyPartName(9), "") == 0);
@@ -807,7 +808,7 @@ static void testStory(void) {
     /* ban co theo phan: phan 1 la giay vo 30 hang x 20 cot */
     CHECK(storyBoard(0)->rows == 30 && storyBoard(0)->cols == 20 && storyBoard(0)->style == BOARD_STYLE_PAPER);
     CHECK(storyBoard(1)->style == BOARD_STYLE_WOOD && storyBoard(2)->style == BOARD_STYLE_TOURNAMENT
-          && storyBoard(3)->style == BOARD_STYLE_WORLD);
+          && storyBoard(3)->style == BOARD_STYLE_TOURNAMENT);   /* Phan 4: ban da (khong con ban giao diem) */
     CHECK(storyBoard(-1) == storyBoard(0) && storyBoard(9) == storyBoard(0));
     int boardsOk = 1;
     for (int p = 0; p < STORY_PARTS; p++) {
@@ -955,8 +956,8 @@ static void testAnyBoard(void) {
     memset(g, 0, sizeof g);
     CHECK(aiChooseMoveGrid(AI_HARD, -1, &g[0][0], 30, 20, AI_MAX_COLS, 0, &r, &c) && r == 15 && c == 10);
     /* ---- luat Gomoku chuan (Phan 4): chi DUNG 5 quan moi thang ---- */
-    CHECK(storyBoard(3)->exactFive == 1 && storyBoard(0)->exactFive == 0 && storyBoard(1)->exactFive == 0
-          && storyBoard(2)->exactFive == 0);
+    CHECK(storyBoard(3)->exactFive == 0 && storyBoard(0)->exactFive == 0 && storyBoard(1)->exactFive == 0
+          && storyBoard(2)->exactFive == 0);                       /* cot truyen khong dung luat dung 5 (bo tu Phan 4) */
     /* hang 6 quan: luat tu do thang, luat dung 5 khong thang (bao lastOverline) */
     static const int six[][2] = { {7,0},{0,0}, {7,1},{0,2}, {7,2},{0,4}, {7,4},{0,6}, {7,5},{0,8}, {7,3} };
     boardInit(&b, 15, 15);
