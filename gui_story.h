@@ -10,3 +10,6 @@
 /* Chay cot truyen tren cua so host (cua so sanh cho): tam thay ham xu ly thong diep cua no, xong tra lai.
  * Man dau tien la dat ten nhan vat chinh (Enter: dong y, Esc / bo trong: giu ten cu). */
 void guiStoryRun(HWND host);     /* chay cho den khi nguoi choi dong cua so / bam Esc o man chon chuong */
+/* Nguoi dau nguoi tren cua so host: dat ten nguoi 1, nguoi 2 -> chon thoi gian (5 / 10 / 15 phut) -> chon san dau
+ * (ban co cua 1 trong 4 phan cot truyen) -> thi dau; het tran: dau lai (giu ti so) hoac ve sanh cho. */
+void guiPvpRun(HWND host);

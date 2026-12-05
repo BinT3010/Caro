@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS /* Visual Studio: bo canh bao fopen/sscanf */
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <conio.h>
@@ -605,7 +606,9 @@ static int timeMenu(void) {
 }
 
 /* New Game: chon che do -> dat ten (2 nguoi: nguoi 1 roi nguoi 2; dau may: ten nguoi choi)
- * -> chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
+ * -> chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do).
+ * 2 nguoi choi dung giao dien do hoa tren cua so sanh cho (gui_story.c: guiPvpRun): dat ten -> thoi gian -> san dau
+ * -> thi dau. Dat bien moi truong CARO_CONSOLE_PVP=1 de giu luong console cu (kiem thu giao dien tests/ui_test.c). */
 static void newGameMenu(void) {
     const char *const items[] = { tr(S_MODE_2P), tr(S_MODE_AI_EASY), tr(S_MODE_AI_MEDIUM),
                                   tr(S_MODE_AI_HARD), tr(S_BACK) };
@@ -613,6 +616,11 @@ static void newGameMenu(void) {
     for (;;) {
         int sel = runMenu(tr(S_TITLE_NEW_GAME), items, 5);
         if (sel < 0 || sel > 3) return;         /* Quay lai / Esc */
+        if (levels[sel] == AI_NONE && !getenv("CARO_CONSOLE_PVP")) {
+            guiLobbyShow();                     /* an console, hien lai cua so do hoa */
+            guiPvpRun(guiLobbyWindow());
+            return;                             /* xong: vong lap mainMenu hien lai sanh cho */
+        }
         prepareSession(levels[sel]);
         askPlayerNames(levels[sel]);
         int limit = timeMenu();

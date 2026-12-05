@@ -50,6 +50,20 @@ Cuoi van: chon *Choi lai* (Y) hoac *Ve menu* (N/Esc). Diem so cua 2 nguoi duoc g
 
 ### Gioi han thoi gian (kieu dong ho co vua)
 *New Game* -> chon che do choi -> **dat ten** (2 nguoi: nguoi choi 1 (X) roi nguoi choi 2 (O); choi voi may: chi ten nguoi choi) -> chon **5 phut**, **10 phut** hoac **15 phut** (Quay lai/Esc: chon lai che do).
+
+**2 nguoi choi - giao dien do hoa** (`gui_story.c`: guiPvpRun): chon *2 nguoi choi* thi chuyen sang cua so do hoa (cung cua so sanh cho,
+console an), di qua 4 buoc co thanh tien trinh o tren:
+1. **Ten nguoi choi 1** (di truoc) - go ten (co dau duoc), de trong = ten mac dinh trong Cai dat (hien mo trong o nhap).
+2. **Ten nguoi choi 2** - khong cho trung ten nguoi 1 (khong phan biet hoa thuong).
+3. **Thoi gian** - 3 the: 5 phut (Chop nhoang), 10 phut (Tieu chuan), 15 phut (Thong tha) moi ben.
+4. **San dau** - 1 trong 4 ban co cua 4 phan cot truyen, the co ban co thu nho xem truoc, canh nen doi theo san dang chon:
+   Phan 1 giay da cuu 30 x 20 (X / O muc viet tay), Phan 2 ban go soi, Phan 3 ban da khac rune, Phan 4 ban da Hac Long (15 x 15, quan da den / trang).
+
+Thi dau tren dung ban co + canh nen cua phan do: ben phai 2 khung nguoi choi (quan co, ten, so nuoc, dong ho dem nguoc),
+"Luot cua <ten>", ti so cac van. Het tran (5 quan, het gio hoac het o): "<ten> THANG!" / HOA, nut **Dau lai** (giu ti so) va
+**Ve sanh cho**; ket qua ghi vao Lich su dau. Khong co di lai. Chuot hoac phim mui ten + Enter; Esc o moi buoc = quay lai buoc truoc
+(buoc 1: ve sanh cho), Esc trong tran = hoi bo tran. Bien moi truong `CARO_CONSOLE_PVP=1` giu luong 2 nguoi kieu console cu
+(dung cho `tests/ui_test.c`).
 - Moi ben (nguoi choi hoac may) co **tong** so phut do cho **ca van**. Dong ho cua ben nao chi chay trong
   luot cua ben do, **khong** duoc cong them sau moi nuoc. Ben nao het gio truoc thi **thua**
   (dong thong bao ghi "HET GIO!"), ket qua duoc ghi vao diem va lich su nhu thang/thua binh thuong.
