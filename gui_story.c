@@ -1921,15 +1921,15 @@ static void drawPvpArena(void) {
         roundBox(x, y, w, h, 22, on ? C_PANEL2 : C_PANEL, on ? c : (hoverBtn == BTN_PVP_OPT0 + k ? C_MUTED : C_LINE), on ? 4 : 2);
         addHit(x, y, w, h, BTN_PVP_OPT0 + k);
         miniArena(x + 21, y + 18, 220, k);
-        textC(x + w / 2, y + 252, storyPartName(k), fBold, c);
-        char nm[120];
+        char nm[120];                                  /* chi ten ban (khong ghi "Phan x") */
         snprintf(nm, sizeof nm, "%s", storyText(arenaBoard(k)->name));
-        fitText(nm, sizeof nm, fSmall, w - 20);
-        textC(x + w / 2, y + 282, nm, fSmall, on ? C_TEXT : C_MUTED);
+        HFONT nf = fitFont(nm, fBold, fitFont(nm, fBody, fSmall, w - 16), w - 16);   /* ten dai: chu nho dan thay vi cat */
+        fitText(nm, sizeof nm, nf, w - 16);
+        textC(x + w / 2, y + 262, nm, nf, c);
         int st = arenaBoard(k)->style;
         const char *pieces = st == BOARD_STYLE_GROUND ? (langGet() == LANG_EN ? "X / O scratched with a stick" : "X / O vạch bằng que")
                            : (langGet() == LANG_EN ? "Black / white stones" : "Quân đá đen / trắng");
-        textC(x + w / 2, y + 312, pieces, fSmall, C_DIM);
+        textC(x + w / 2, y + 300, pieces, fSmall, on ? C_MUTED : C_DIM);
     }
     pvpNav(1);
     hint(tr(S_PVP_HINT_PICK));
