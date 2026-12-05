@@ -51,19 +51,37 @@ Cuoi van: chon *Choi lai* (Y) hoac *Ve menu* (N/Esc). Diem so cua 2 nguoi duoc g
 ### Gioi han thoi gian (kieu dong ho co vua)
 *New Game* -> chon che do choi -> **dat ten** (2 nguoi: nguoi choi 1 (X) roi nguoi choi 2 (O); choi voi may: chi ten nguoi choi) -> chon **5 phut**, **10 phut** hoac **15 phut** (Quay lai/Esc: chon lai che do).
 
-**2 nguoi choi - giao dien do hoa** (`gui_story.c`: guiPvpRun): chon *2 nguoi choi* thi chuyen sang cua so do hoa (cung cua so sanh cho,
-console an), di qua 4 buoc co thanh tien trinh o tren:
-1. **Ten nguoi choi 1** (di truoc) - go ten (co dau duoc), de trong = ten mac dinh trong Cai dat (hien mo trong o nhap).
-2. **Ten nguoi choi 2** - khong cho trung ten nguoi 1 (khong phan biet hoa thuong).
-3. **Thoi gian** - 3 the: 5 phut (Chop nhoang), 10 phut (Tieu chuan), 15 phut (Thong tha) moi ben.
-4. **San dau** - 1 trong 4 ban co cua 4 phan cot truyen, the co ban co thu nho xem truoc, canh nen doi theo san dang chon:
-   Phan 1 nen dat duoi goc soi 15 x 15 nhu chuong 1 (X / O vach bang que), Phan 2 ban go soi, Phan 3 ban da khac rune, Phan 4 ban da Hac Long (15 x 15, quan da den / trang).
+**Giao dien do hoa cho moi muc cua sanh cho** (`gui_story.c`: guiGameRun) - *Van moi*, *Tai van*, *Lich su dau*, *Cai dat*
+deu ve ngay tren cua so sanh cho (console van an), cung phong cach voi cot truyen (canh dem, trang mau, chan dung pixel art):
+- **Van moi**: thanh tien trinh o tren (Che do -> Ten -> Thoi gian -> San dau).
+  1. **Chon che do** - 4 the: *Nguoi dau nguoi* (2 thanh kiem bat cheo + quan X / O), *Dau may - De* (luyen kiem cung Jin),
+     *- Trung binh* (thu tai Doi truong Arthur), *- Kho* (doi mat Hoa Long); moi the co chan dung doi thu va 1-3 vien ngoc do kho,
+     canh nen doi theo doi thu (lang / vuong do / nui rong). Lan sau mo lai nho che do vua choi.
+  2. **Dat ten** - 2 nguoi: nguoi choi 1 (di truoc) roi nguoi choi 2 (khong cho trung ten, khong phan biet hoa thuong);
+     dau may: chi ten cua ban (cam X), hien doi thu "May (De)"... cam O. De trong = ten mac dinh trong Cai dat.
+  3. **Thoi gian** - 5 phut (Chop nhoang), 10 phut (Tieu chuan), 15 phut (Thong tha) moi ben.
+  4. **San dau** - 1 trong 4 ban co cua 4 phan cot truyen (ban co thu nho xem truoc): Phan 1 nen dat duoi goc soi 15 x 15
+     nhu chuong 1 (X / O vach bang que), Phan 2 ban go soi, Phan 3 ban da khac rune, Phan 4 ban da Hac Long (quan da den / trang).
 
-Thi dau tren dung ban co + canh nen cua phan do: ben phai 2 khung nguoi choi (quan co, ten, so nuoc, dong ho dem nguoc),
-"Luot cua <ten>", ti so cac van. Het tran (5 quan, het gio hoac het o): "<ten> THANG!" / HOA, nut **Dau lai** (giu ti so) va
-**Ve sanh cho**; ket qua ghi vao Lich su dau. Khong co di lai. Chuot hoac phim mui ten + Enter; Esc o moi buoc = quay lai buoc truoc
-(buoc 1: ve sanh cho), Esc trong tran = hoi bo tran. Bien moi truong `CARO_CONSOLE_PVP=1` giu luong 2 nguoi kieu console cu
-(dung cho `tests/ui_test.c`).
+  Thi dau: ben phai 2 khung nguoi choi (quan co - dau may thi la chan dung doi thu -, ten, so nuoc, dong ho), "Luot cua <ten>" /
+  "<may> dang suy nghi...", ti so. Nut **Luu van (L)**, **Di lai (U)** (chi khi dau may), **Bo tran (Esc)**; Esc hoi:
+  *Danh tiep* / *Luu roi thoat* / *Bo tran*. Het tran: "<ten> THANG!" / HOA, **Dau lai** (giu ti so) hoac **Ve sanh cho**;
+  ket qua ghi vao Lich su dau.
+- **Luu van** (trong tran): hop nhap ten file (chu khong dau, so, `- _ .`, luon thanh `ten.caro`), danh sach file da luu
+  (bam de ghi de), hoi truoc khi ghi de. Van da tai thi goi y san ten cu. File giao dien do hoa: `CARO-SAVE 2`
+  (them `size <hang> <cot>` va `arena <0..3>`), ghi ca che do may, ti so, dong ho, thoi gian da choi.
+- **Tai van**: danh sach file `.caro` (bieu tuong theo mau san, ten 2 ben, che do; file hong bao do) + **xem truoc** ban co
+  that, san, che do, ten 2 ben, luot, ti so, dong ho con lai, chan dung 2 ben. Enter / bam 2 lan = danh tiep dung trang thai
+  da luu (dau may: may danh tiep neu toi luot may). Doc duoc ca file console cu `CARO-SAVE 1` (ban 12 x 12 -> ban go soi 12 x 12).
+- **Lich su dau**: 4 o thong ke (tong so tran, X thang, O thang, hoa) + bang cac tran (moi nhat o tren): so thu tu, thoi diem,
+  nguoi X, nguoi O (nguoi thang co vuong mien), ket qua, so nuoc, thoi gian; cuon bang mui ten / lan chuot / PgUp PgDn,
+  thanh cuon; **Xoa lich su (C)** co hop hoi lai.
+- **Cai dat**: am thanh (cong tac bat / tat), am luong (10 vach, bam vao vach hoac trai / phai), ten mac dinh nguoi choi 1 / 2
+  (Enter hoac bam de sua ngay trong o, go duoc tieng Viet), ngon ngu (Tieng Viet | English, doi ngay ca tieu de cua so),
+  toan man hinh (cong tac, nhu F11), nut *Nghe thu*; Esc / *Luu & quay lai* ghi `caro_settings.cfg`.
+
+Moi man: chuot hoac phim (mui ten, Enter, Esc = quay lai buoc truoc / ve sanh cho). Bien moi truong `CARO_CONSOLE_UI=1`
+(hoac `CARO_CONSOLE_PVP=1`) giu cac man console cu (Van moi, Tai van, Lich su dau, Cai dat) - dung cho `tests/ui_test.c`.
 - Moi ben (nguoi choi hoac may) co **tong** so phut do cho **ca van**. Dong ho cua ben nao chi chay trong
   luot cua ben do, **khong** duoc cong them sau moi nuoc. Ben nao het gio truoc thi **thua**
   (dong thong bao ghi "HET GIO!"), ket qua duoc ghi vao diem va lich su nhu thang/thua binh thuong.
@@ -163,6 +181,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 | Them | Chon ngon ngu **Tieng Viet / English** trong Cai dat (Enter hoac A/D), doi ngay, luu vao `caro_settings.cfg` (`lang=vi` / `lang=en`). Ten mac dinh ("Người chơi 1" <-> "Player 1") doi theo ngon ngu | `lang.c` (tr), `storage.c` (settingsSetLanguage), `control.c` (toggleLanguage) |
 | Them | **Sanh cho do hoa kieu pixel art** (nhu game phieu luu ngay xua): cua so Win32 + GDI rieng, ve tren khung 400x225 diem anh roi phong vua kin man hinh (phong nguyen lan roi thu min -> van sac net, giu ti le 16:9); **mo san toan man hinh**, F11 / Alt+Enter de doi toan man hinh <-> cua so. Nen canh dem am u ve bang code (troi toi chan troi do tham, trang lanh bi may den cat ngang, nui nhon sac lanh co suong xanh xam, **lau dai ma** tren vach da: chop nghieng, thap gay, co rach, cua so xanh ma / do nhap nhay, doi bay vong quanh thap, cay chet, suong troi o chan; **tang may pixel troi tren nui** (lop sau dac, lop truoc trong suot ca ro) va **bong rong bay luon trong may** vo canh, rong gan co mat do; lau dai toi, nua phai chim trong bong, quang toi bao quanh); chu CARO giua cua so, ve tay tung o pixel (net khoi 9x11 o) vang kim vien do, co thanh kiem dam ngang; bang menu ngay ben duoi; **rong do pixel nam tren chu "RO", 2 chan quap lay luoi kiem** (ve vector chi tiet roi pixel hoa voi bang mau han che + vien toi), **co chuyen dong lap moi 4 giay**: nam ngu voi dau nam ngang tren mep tren chu "RO" (cam ty len dinh chu, mom o R, gay o O, chu lo nguyen ben duoi; canh cup, mat nham, chu "z" bay len; rong ve 2 lop: than sau chu R, dau + co tren chu) -> mo mat -> ngoi day dang canh -> ha ham phun luong lua lon (non lua 4 lop do-cam-vang-trang, mep chap chon, luoi lua tua o dau, tan lua ban ra) -> nam xuong ngu lai (32 khung ve san luc mo sanh cho, chon khung theo dong ho he thong); bang menu pixel 6 muc (Van moi, Cot truyen, Tai van, Lich su dau, Cai dat, Thoat) dung chuot hoac phim, muc dang chon truot sang phai va co thanh kiem pixel o dau; chu pixel co vien toi; tan lua bay len | `gui_lobby.c` (guiLobbyRun), `pixel_dragon.c`, `control.c` (mainMenu) |
 | Them | **Toan man hinh cho ca game** (sanh cho, cua so cot truyen, man console): mo san toan man hinh, **F11** (hoac Alt+Enter) de doi toan man hinh <-> cua so, lua chon dung chung cho ca 3. Console: neu Windows mo game trong Windows Terminal thi game tu mo lai bang console co dien (conhost.exe) de dieu khien duoc; dung che do toan man hinh cua conhost (phu ca thanh tac vu), chon co chu lon nhat de khung 90 x 30 vua man hinh va dat noi dung vao giua; F11 do conhost tu xu ly -> game phat hien va sap xep lai (dung ban chup man hinh truoc khi conhost dan lai chu). Cua so cot truyen: co gian / phong to duoc, khung 1200 x 720 phong vua kin va nam giua. Bien moi truong `CARO_NO_FULLSCREEN=1` de chay o che do cua so (test giao dien dung) | `view.c` (consoleFullscreen), `main.c`, `control.c`, `gui_story.c`, `gui_lobby.c` (guiSetFullscreen) |
+| Them | **Giao dien do hoa cho Van moi / Tai van / Lich su dau / Cai dat** (cung cua so sanh cho): chon che do (2 nguoi / may De, Trung binh, Kho voi chan dung doi thu) -> ten -> thoi gian -> san dau; dau may co di lai, luu van bang hop nhap ten + danh sach file; tai van co xem truoc ban co; lich su co thong ke + bang cuon; cai dat co cong tac, thanh am luong, sua ten tai cho, chon ngon ngu, toan man hinh | `gui_story.c` (guiGameRun), `storage.c` (saveBoardGame / loadBoardGame), `control.c` (mainMenu) |
 | Them | Che do **Cot truyen** trong **cua so do hoa** (chuot + ban phim): 20 chuong dau voi may, mo khoa tung chuong, loi thoai kieu visual novel voi chan dung pixel art, moi phan 1 kieu ban (giay vo 30x20, ban go, ban thi dau, ban chung ket), dong ho, luu tien trinh | `gui_story.c` (cua so), `board.c` (ban co bat ky), `ai.c` (aiChooseMoveGrid), `story.c` (noi dung), `avatar.c` (chan dung) |
 
 ## Cau truc ma nguon
@@ -178,7 +197,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - `story.c/h`: nhan vat, 20 chuong, loi thoai, ngat dong, tien trinh cot truyen (khong dung Windows nen test duoc).
 - `avatar.c/h`: ve chan dung 18 nhan vat (Win32 GDI, khu rang cua, luu dem theo kich thuoc).
 - `board.c/h`: ban co kich thuoc bat ky (toi da 30x30) cho cot truyen: danh, tim duong thang, hoa, di lai (khong dung Windows nen test duoc).
-- `gui_story.c/h`: cua so do hoa cua che do cot truyen (Win32 + GDI): man chon chuong, loi thoai, thi dau.
+- `gui_story.c/h`: cac man do hoa tren cua so sanh cho (Win32 + GDI): cot truyen (chon chuong, loi thoai, thi dau), van moi (2 nguoi / dau may), luu / tai van, lich su dau, cai dat.
 - `lang.c/h`: **toan bo chu hien thi** cua 2 ngon ngu (Tieng Viet, English). Code goi `tr(S_...)` thay vi viet chu thang.
   Them cau moi: them ma vao `enum StrId` trong `lang.h`, roi them ban dich cho CA HAI bang trong `lang.c`
   (test logic bao loi neu thieu ban dich, neu `%d`/`%s` cua 2 ban khac nhau, hoac cau qua dai so voi man hinh).

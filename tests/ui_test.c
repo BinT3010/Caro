@@ -218,7 +218,7 @@ int main(int argc, char **argv) {
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     char cmd[MAX_PATH]; snprintf(cmd, sizeof cmd, "\"%s\"", exe);
     SetEnvironmentVariableA("CARO_NO_FULLSCREEN", "1");   /* test o che do cua so (vi tri / kich thuoc co dinh) */
-    SetEnvironmentVariableA("CARO_CONSOLE_PVP", "1");     /* 2 nguoi: giu luong console (giao dien do hoa khong doc duoc) */
+    SetEnvironmentVariableA("CARO_CONSOLE_UI", "1");      /* giu cac man console (Van moi, Tai van, Lich su, Cai dat) de doc duoc */
     if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &pi)) {
         logp("Khong chay duoc %s (loi %lu)\n", exe, GetLastError()); return 2;
     }
