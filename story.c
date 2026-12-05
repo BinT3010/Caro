@@ -23,7 +23,7 @@ static const StoryText PARTS[STORY_PARTS] = {
     { "Phần 4 - Hắc Long Sơn",  "Part 4 - Dragon Peak" },
 };
 
-/* Phan 1: ban caro ke tay tren to giay da cuu 30 hang x 20 cot; cac phan sau la ban 15x15 voi quan da den / trang
+/* Phan 1: ban caro ke tay tren to giay da cuu 30 hang x 20 cot (rieng chuong 1: vach tren dat, xem storyChapterBoard); cac phan sau la ban 15x15 voi quan da den / trang
  * tho rap (dat trong o): Phan 2 ban go soi, Phan 3 va Phan 4 ban da (Phan 4: da nui lua Hac Long Son).
  * Moi phan deu luat caro thuong: 5 quan lien tiep tro len la thang. */
 static const StoryBoard BOARDS[STORY_PARTS] = {
@@ -35,6 +35,15 @@ static const StoryBoard BOARDS[STORY_PARTS] = {
 
 const StoryBoard *storyBoard(int part) {
     return &BOARDS[(part >= 0 && part < STORY_PARTS) ? part : 0];
+}
+
+/* Chuong 1 (le hoi duoi goc soi): Jin lay que vach ban co 15 x 15 ngay tren nen dat. */
+static const StoryBoard GROUND_BOARD = { 15, 15, BOARD_STYLE_GROUND, 0, { "Nền đất dưới gốc sồi 15 × 15", "Dirt under the old oak 15 × 15" } };
+
+const StoryBoard *storyChapterBoard(int idx) {
+    if (idx == 0) return &GROUND_BOARD;
+    const Chapter *ch = storyGet(idx);
+    return storyBoard(ch ? ch->part : 0);
 }
 
 /* ---------------- nhan vat ---------------- */
@@ -76,6 +85,8 @@ static const Chapter CHAPTERS[STORY_CHAPTERS] = {
                  "Hey, rookie! Whoever wins caro under the old oak tonight carries the festival banner. You in?"),
         L(CH_YOU, "Dám chứ. Bày bàn đi, Jin.",
                   "You bet. Set up the board, Jin."),
+        L(NA, "Jin nhặt một cành cây khô, vạch luôn bàn cờ 15 × 15 xuống nền đất dưới gốc sồi.",
+              "Jin picks up a dry stick and scratches a 15 × 15 board right into the dirt under the oak."),
         L(NA, "Ở vương quốc Caro, năm quân thẳng hàng là một Ấn Ngũ Tinh - phép thuật mạnh nhất từng có. Ai xếp đủ năm quân trước thì thắng.",
               "In the Kingdom of Caro, five in a row forms a Five-Star Seal, the strongest magic there is. First to line up five wins."),
         L(CH_JIN, "Nói trước nhé: ai thắng thì phải thề sau này làm hiệp sĩ bảo vệ công chúa đấy!",

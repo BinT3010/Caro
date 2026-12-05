@@ -44,6 +44,10 @@
 /* ---------------- trang thai ---------------- */
 enum { SCR_SELECT, SCR_DIALOG, SCR_MATCH, SCR_NAME, SCR_PROLOGUE };
 enum { DLG_INTRO, DLG_OUTRO };
+
+/* Ban co cua chuong (chuong 1: nen dat; con lai: theo phan). */
+static const StoryBoard *boardOf(const Chapter *ch) { return storyChapterBoard((int)(ch - storyGet(0))); }
+
 enum {                          /* nut bam (id) */
     BTN_NONE, BTN_PLAY, BTN_START, BTN_BACK, BTN_NEXT, BTN_REMATCH, BTN_SKIP,
     BTN_CONTINUE, BTN_UNDO, BTN_GIVEUP, BTN_QUIT_YES, BTN_QUIT_NO, BTN_NAME_OK, BTN_PRO_NEXT, BTN_PRO_SKIP,
@@ -551,7 +555,7 @@ static void drawSelect(void) {
     text(ix, 236, tr(S_GUI_OPPONENT), fSmall, C_MUTED);
     text(ix, 256, open ? storyCharName(ch->opponent) : "???", fH2, open ? charColor(ch->opponent) : C_DIM);
     int cy = 294;
-    const StoryBoard *sb = storyBoard(ch->part);
+    const StoryBoard *sb = boardOf(ch);
     chip(ix, cy, storyText(sb->name), pc); cy += 34;
     if (sb->exactFive) { chip(ix, cy, tr(S_GUI_CHIP_EXACT5), RGB(250, 204, 21)); cy += 34; }
     snprintf(b, sizeof b, tr(S_GUI_CHIP_LEVEL), levelName(ch->aiLevel));
@@ -701,13 +705,13 @@ static void drawDialog(void) {
 
     /* giua: VS truoc tran / ket qua sau tran */
     if (dlgMode == DLG_INTRO) {
-        int exact5 = storyBoard(ch->part)->exactFive;
+        int exact5 = boardOf(ch)->exactFive;
         roundBox(450, 168, 300, exact5 ? 172 : 150, 24, RGB(15, 23, 42), RGB(15, 23, 42), 0);
         if (exact5) textC(600, 310, tr(S_GUI_CHIP_EXACT5), fSmall, RGB(250, 204, 21));
         drawVS(600, 164);
         snprintf(b, sizeof b, tr(S_STORY_MATCH_INFO), levelName(ch->aiLevel), ch->timeLimit / 60);
         textC(600, 266, b, fSmall, C_MUTED);
-        textC(600, 288, storyText(storyBoard(ch->part)->name), fSmall, PART_COLOR[ch->part]);
+        textC(600, 288, storyText(boardOf(ch)->name), fSmall, PART_COLOR[ch->part]);
     } else {
         COLORREF rc = dlgWon ? C_WIN : (dlgResult == RES_DRAW ? C_DRAW : C_LOSE);
         const char *res = tr(dlgWon ? S_STORY_RESULT_WIN : (dlgResult == RES_DRAW ? S_STORY_RESULT_DRAW : S_STORY_RESULT_LOSE));
@@ -808,7 +812,7 @@ static void showToast(const char *s) {
 
 static void startMatch(void) {
     const Chapter *ch = curCh();
-    const StoryBoard *sb = storyBoard(ch->part);
+    const StoryBoard *sb = boardOf(ch);
     InterlockedIncrement(&aiToken);              /* bo ket qua may cu (neu con) */
     waitAi();
     boardInit(&bd, sb->rows, sb->cols);
@@ -873,9 +877,9 @@ static void guiUndo(void) {
 /* Vi tri ban co tren man hinh */
 static void boardGeom(int *bx, int *by, int *cell) {
     int areaX = 20, areaY = 8, areaW = 776, areaH = 704;   /* gan het chieu cao cua so */
-    int style = storyBoard(curCh()->part)->style;
-    int padTop = style == BOARD_STYLE_PAPER ? 42 : (style == BOARD_STYLE_WORLD ? GO_MARGIN + 8 : 26);
-    int padSide = style == BOARD_STYLE_PAPER ? 48 : (style == BOARD_STYLE_WORLD ? GO_MARGIN + 8 : 26);
+    int style = boardOf(curCh())->style;
+    int padTop = style == BOARD_STYLE_PAPER ? 42 : (style == BOARD_STYLE_WORLD ? GO_MARGIN + 8 : (style == BOARD_STYLE_GROUND ? 40 : 26));
+    int padSide = style == BOARD_STYLE_PAPER ? 48 : (style == BOARD_STYLE_WORLD ? GO_MARGIN + 8 : (style == BOARD_STYLE_GROUND ? 40 : 26));
     int c1 = (areaW - 2 * padSide) / bd.cols, c2 = (areaH - 2 * padTop) / bd.rows;
     int c = c1 < c2 ? c1 : c2;
     if (c > 44) c = 44;
@@ -948,9 +952,14 @@ static void inkLine(double x0, double y0, double x1, double y1, int w, COLORREF 
 }
 
 /* X / O viet tay bang muc tren giay da: net run, khong deu, vong O khong khep tron. */
-static void handMark(int mark, int cx, int cy, int cell, COLORREF c) {
+static void handMarkEx(int mark, int cx, int cy, int cell, COLORREF c, int ox, int oy);
+static void handMark(int mark, int cx, int cy, int cell, COLORREF c) { handMarkEx(mark, cx, cy, cell, c, 0, 0); }
+
+/* (ox, oy): ve lech di nhung giu nguyen hinh net (hinh dang theo o cx, cy) - de ve ranh + mep sang. */
+static void handMarkEx(int mark, int cx, int cy, int cell, COLORREF c, int ox, int oy) {
     unsigned h = pieceHash(cx * 5 + 3, cy * 11 + 7);
     double s = cell * 0.3, w = cell / 7 + 1;
+    cx += ox; cy += oy;
     if (mark == 1) {
         double d1 = ((int)(h % 7) - 3) * 0.6, d2 = ((int)((h >> 3) % 7) - 3) * 0.6;   /* (int): tranh tran so khong dau */
         inkLine(cx - s + d1, cy - s - d2, cx + s + d2, cy + s + d1 * 0.5, (int)w, c, h, 1.2);
@@ -969,6 +978,18 @@ static void handMark(int mark, int cx, int cy, int cell, COLORREF c) {
 }
 
 static void drawPiece(int style, int mark, int cx, int cy, int cell, int fresh) {
+    if (style == BOARD_STYLE_GROUND) {                                /* chuong 1: X / O vach bang que tren dat */
+        handMarkEx(mark, cx, cy, cell, RGB(196, 162, 118), 1, 2);     /* mep dat bi day len (sang) */
+        handMarkEx(mark, cx, cy, cell, mark == 1 ? RGB(52, 32, 18) : RGB(96, 40, 22), 0, 0);   /* ranh vach (toi) */
+        unsigned h = pieceHash(cx * 13 + 1, cy * 17 + 3);
+        for (int k = 0; k < 3; k++) {                                 /* vun dat vang ra o cuoi net */
+            unsigned g = pieceHash((int)h, k);
+            disc(cx + cell * 30 / 100 + (int)(g % 5) - 1, cy + cell * 30 / 100 + (int)((g >> 4) % 5) - 1,
+                 1 + (int)((g >> 8) % 2), RGB(110, 78, 50));
+        }
+        if (fresh) disc(cx + cell / 2 - 5, cy - cell / 2 + 5, 3, RGB(250, 204, 21));
+        return;
+    }
     if (style != BOARD_STYLE_PAPER && style != BOARD_STYLE_WORLD) {   /* Phan 2, 3, 4: quan da den / trang */
         stonePiece(mark, cx, cy, cell);
         if (fresh) disc(cx + cell / 2 - 5, cy - cell / 2 + 5, 3, RGB(250, 204, 21));   /* nuoc vua danh */
@@ -1215,7 +1236,7 @@ static void runeGlyph(int cx, int cy, int k) {
 
 static void drawBoardArea(void) {
     const Chapter *ch = curCh();
-    int style = storyBoard(ch->part)->style;
+    int style = boardOf(ch)->style;
     int bx, by, cs;
     boardGeom(&bx, &by, &cs);
     if (style == BOARD_STYLE_WORLD) {             /* ban go quoc te: quan den/trang tai giao diem */
@@ -1239,6 +1260,53 @@ static void drawBoardArea(void) {
         char b[200];
         snprintf(b, sizeof b, "%s  -  %s", storyText(ch->title), storyCharName(CH_YOU));
         text(bx, sy + 14, b, fHand, RGB(92, 52, 24));
+    } else if (style == BOARD_STYLE_GROUND) {
+        /* Chuong 1: nen dat nen chat duoi goc soi - dat nau loang, soi, co moc ven, la soi rung */
+        COLORREF base = RGB(150, 112, 76), darkE = RGB(116, 84, 56), lightE = RGB(178, 140, 100);
+        bg = base;
+        grid = RGB(70, 46, 28);
+        int sx = bx - 38, sy = by - 38, sw = bw + 76, sh = bh + 76;
+        rngState = 41;
+        POINT blob[24];                                              /* manh dat meo, khong vuong vuc */
+        for (int k = 0; k < 24; k++) {
+            double a = k * 6.2831853 / 24, rx = sw * 0.5 + 4 + rnd(10), ry = sh * 0.5 + 4 + rnd(10);
+            double c = cos(a), sn = sin(a), m = fabs(c) > fabs(sn) ? fabs(c) : fabs(sn);   /* vuong bo goc */
+            blob[k].x = (LONG)(sx + sw / 2 + c / m * rx * 0.97);
+            blob[k].y = (LONG)(sy + sh / 2 + sn / m * ry * 0.97);
+        }
+        polyF(blob, 24, darkE);
+        fill(sx + 4, sy + 4, sw - 8, sh - 8, base);
+        for (int i = 0; i < 40; i++) {                               /* mang dat sang / toi (nam gon trong manh dat) */
+            int r = 8 + rnd(22);
+            disc(sx + 6 + r + rnd(sw - 12 - 2 * r), sy + 6 + r + rnd(sh - 12 - 2 * r), r, mix(base, i % 2 ? darkE : lightE, 0.35));
+        }
+        for (int i = 0; i < 1600; i++) {                             /* hat dat, cat */
+            int x = sx + 6 + rnd(sw - 12), y = sy + 6 + rnd(sh - 12), k = rnd(3);
+            fill(x, y, 1 + rnd(2), 1 + rnd(2), k == 0 ? darkE : (k == 1 ? lightE : RGB(124, 92, 62)));
+        }
+        for (int i = 0; i < 22; i++) {                               /* soi nho */
+            int x = sx + 8 + rnd(sw - 16), y = sy + 8 + rnd(sh - 16), r = 2 + rnd(4);
+            COLORREF pc = rnd(2) ? RGB(150, 146, 136) : RGB(120, 112, 100);
+            disc(x + 1, y + 2, r, RGB(92, 66, 44));
+            disc(x, y, r, pc);
+            disc(x - r / 3, y - r / 3, r / 2 > 0 ? r / 2 : 1, mix(pc, RGB(255, 255, 255), 0.35));
+        }
+        for (int i = 0; i < 46; i++) {                               /* co moc quanh mep manh dat */
+            int side = rnd(4), t = rnd(side % 2 ? sh : sw), x, y;
+            if (side == 0) { x = sx + t; y = sy + rnd(14); }
+            else if (side == 1) { x = sx + sw - rnd(14); y = sy + t; }
+            else if (side == 2) { x = sx + t; y = sy + sh - rnd(14); }
+            else { x = sx + rnd(14); y = sy + t; }
+            for (int b2 = -1; b2 <= 1; b2++)
+                line(x, y, x + b2 * 3 + rnd(3) - 1, y - 6 - rnd(6), 2, b2 ? RGB(74, 124, 52) : RGB(98, 152, 64));
+        }
+        for (int i = 0; i < 8; i++) {                                /* la soi rung (khong roi vao ban) */
+            int x = sx + 14 + rnd(sw - 28), y = sy + 14 + rnd(sh - 28);
+            if (x > bx - 20 && x < bx + bw + 4 && y > by - 8 && y < by + bh + 8) continue;
+            COLORREF lc = i % 2 ? RGB(176, 120, 40) : RGB(120, 140, 50);
+            disc(x, y, 5, lc); disc(x + 6, y + 2, 5, lc); disc(x + 12, y + 1, 4, lc);
+            line(x - 4, y, x + 16, y + 2, 1, mix(lc, RGB(60, 40, 20), 0.5));
+        }
     } else if (style == BOARD_STYLE_WOOD) {
         bg = RGB(222, 177, 116);
         grid = RGB(110, 72, 36);
@@ -1316,6 +1384,20 @@ static void drawBoardArea(void) {
             inkLine(bx + j * cs + t0, by - 2 + (int)((h >> 8) % 4), bx + j * cs + t1, by + bh + 1 - (int)((h >> 10) % 4),
                     1 + (int)((h >> 12) % 2), grid, h, 1.1);
         }
+    } else if (style == BOARD_STYLE_GROUND) {
+        /* Chuong 1: ranh vach bang que - ranh toi + mep dat day len sang hon, hoi lech, thua ra 2 dau */
+        COLORREF lip = RGB(190, 154, 110);
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i <= (pass ? bd.cols : bd.rows); i++) {
+                unsigned h = pieceHash(i, pass ? 1907 : 1303);
+                int o0 = 2 + (int)(h % 6), o1 = 2 + (int)((h >> 3) % 6);
+                double t0 = ((int)((h >> 6) % 7) - 3) * 0.5, t1 = ((int)((h >> 9) % 7) - 3) * 0.5;
+                double a0x, a0y, a1x, a1y;
+                if (!pass) { a0x = bx - o0; a0y = by + i * cs + t0; a1x = bx + bw + o1; a1y = by + i * cs + t1; }
+                else       { a0x = bx + i * cs + t0; a0y = by - o0; a1x = bx + i * cs + t1; a1y = by + bh + o1; }
+                inkLine(a0x + 1, a0y + 2, a1x + 1, a1y + 2, 2, lip, h, 1.0);       /* mep sang */
+                inkLine(a0x, a0y, a1x, a1y, 2, grid, h, 1.0);                       /* ranh */
+            }
     } else if (style == BOARD_STYLE_TOURNAMENT && ch->part == 3) {
         /* Phan 4: nguoi lay phan vach tay len mat da - dong lech, run, thua ra 2 dau, nhieu dong to lai 2 lan */
         COLORREF chalk2 = mix(grid, bg, 0.4);
@@ -1397,7 +1479,8 @@ static void playerPanel(int y, int who, int idx, int active) {
     portraitCard(842, y + 26, 100, 120, who, active || matchOver ? PM_NORMAL : PM_DIM, active ? cc : C_LINE);
     int tx = 960;
     text(tx, y + 20, storyCharName(who), fH2, cc);
-    if (storyBoard(curCh()->part)->style != BOARD_STYLE_PAPER) {     /* quan da den (nguoi choi) / trang (may) */
+    int st_ = boardOf(curCh())->style;
+    if (st_ != BOARD_STYLE_PAPER && st_ != BOARD_STYLE_GROUND) {     /* quan da den (nguoi choi) / trang (may) */
         disc(tx + 8, y + 64, 9, idx == 0 ? RGB(20, 20, 22) : RGB(240, 238, 230));
         ring(tx + 8, y + 64, 9, 2, idx == 0 ? RGB(148, 163, 184) : RGB(120, 120, 120));
     } else {

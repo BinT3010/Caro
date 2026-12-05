@@ -51,7 +51,7 @@ typedef struct {
 /* Moi phan 1 kieu ban co (doi theo boi canh truyen): PAPER = giay da cuu, WOOD = go soi co,
  * TOURNAMENT = da khac rune, WORLD = hac dien thach (quan den/trang tai giao diem, luat dung 5) */
 enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT,
-       BOARD_STYLE_WORLD };
+       BOARD_STYLE_WORLD, BOARD_STYLE_GROUND };   /* GROUND = vach bang que tren nen dat (chuong 1) */
 typedef struct {
     int rows, cols;                 /* so hang x so cot */
     int style;                      /* BOARD_STYLE_... */
@@ -59,6 +59,8 @@ typedef struct {
     StoryText name;
 } StoryBoard;
 const StoryBoard *storyBoard(int part);   /* part ngoai 0..3 -> ban cua phan 1 */
+/* Ban co cua chuong idx (0..19): thuong la ban cua phan; rieng chuong 1 danh tren nen dat 15 x 15. */
+const StoryBoard *storyChapterBoard(int idx);
 
 #define STORY_PROLOGUE 5           /* so tranh phan mo dau */
 /* Loi dan truyen tranh k (0..4) cua phan mo dau; tranh 3 co %s = ten nhan vat chinh. */
