@@ -807,6 +807,9 @@ static void testStory(void) {
 
     /* ban co theo phan: phan 1 la giay vo 30 hang x 20 cot */
     CHECK(storyBoard(0)->rows == 30 && storyBoard(0)->cols == 20 && storyBoard(0)->style == BOARD_STYLE_PAPER);
+    CHECK(storyChapterBoard(0)->rows == 15 && storyChapterBoard(0)->cols == 15 && storyChapterBoard(0)->style == BOARD_STYLE_GROUND);
+    CHECK(storyChapterBoard(1) == storyBoard(0) && storyChapterBoard(19) == storyBoard(3));
+    CHECK(utf8Width(storyText(storyChapterBoard(0)->name)) <= 32);
     CHECK(storyBoard(1)->style == BOARD_STYLE_WOOD && storyBoard(2)->style == BOARD_STYLE_TOURNAMENT
           && storyBoard(3)->style == BOARD_STYLE_TOURNAMENT);   /* Phan 4: ban da (khong con ban giao diem) */
     CHECK(storyBoard(-1) == storyBoard(0) && storyBoard(9) == storyBoard(0));

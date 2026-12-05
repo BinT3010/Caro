@@ -102,7 +102,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - **Man thi dau**: ban co theo tung phan:
   | Phan | Ban co |
   |---|---|
-  | 1 - Lang Khoi Dau | **Giay da cuu 30 hang x 20 cot**, **ke tay bang muc** (dong ke nghieng, run, day mong khong deu; X va O viet tay: net run, O meo khong khep tron), mep chay sem, vet loang |
+  | 1 - Lang Khoi Dau | Chuong 1: **nen dat duoi goc soi 15 x 15** (Jin lay que vach luoi xuong dat: ranh toi + mep dat sang, X / O cung vach bang que; soi, co, la soi rung). Chuong 2-5: **Giay da cuu 30 hang x 20 cot**, **ke tay bang muc** (dong ke nghieng, run, day mong khong deu; X va O viet tay: net run, O meo khong khep tron), mep chay sem, vet loang |
   | 2 - Rung Suong Mu | Ban go soi co 15 x 15, **quan da den / trang** |
   | 3 - Vuong Do | **Tam da granite nguyen khoi** 15 x 15 (dac, co do day, mep vat, hat da, vet nut), duong ke **duc thang vao da**, rune duc quanh vien, **quan da den / trang** |
   | 4 - Hac Long Son | **Tam da nui lua nguyen khoi** 15 x 15 (giong Phan 3, mau nau do), duong ke **nguoi vach tay bang phan** (lech, run, thua ra 2 dau, nhieu dong to lai 2 lan), **quan da den / trang**; luat caro thuong (5 quan tro len la thang) |
