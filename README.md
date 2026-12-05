@@ -88,10 +88,10 @@ Esc o man chon chuong / nut X thi quay lai sanh cho tren chinh cua so ay.
 Cot truyen: Hoa Long bat cong chua ve Hac Long Son; **20 chuong = 20 dem truoc trang mau** (man chon chuong co
 dem nguoc "Dem N / 20"). Tan binh (ten nguoi choi dat) di qua Lang Khoi Dau -> Rung Suong Mu -> Vuong Do -> Hac Long Son,
 moi chuong la 1 tran caro voi 1 doi thu. Nut that: Ky si ao den chan duong la **cha** bi nguyen; **Dai phap su Yami**
-cua trieu dinh la ke trieu hoi rong; **Hoa Long** von la than ho ve bi no le hoa. 21 nhan vat (theo `Huyet_Nguyet_21_nhan_vat.png`):
-Ban (hiep si tre), Jin, Krag, Eitri, Merlin, Ky si ao den (= Hiep si Thien, cha ban), An si, Igneel, Tien nu, Lang (dang soi),
+cua trieu dinh la ke trieu hoi rong; **Hoa Long** von la than ho ve bi no le hoa. 22 nhan vat (theo `Huyet_Nguyet_pixel.png`):
+Ban (hiep si tre), Jin, Krag, Eitri, Merlin, Ky si ao den (cha ban; bi danh bai, lo mat thanh **Sung**), An si, Igneel, Tien nu, Lang (dang soi),
 Doi truong Arthur, Ronin, Flashy, Escanor, Dai phap su Yami, Kenji, Cong chua, Hoa Long, Nha vua, Merlin (bi dieu khien - chuong 17),
-Lang (dang nguoi - sau khi giai nguyen o chuong 9).
+Lang (dang nguoi - sau khi giai nguyen o chuong 9), Sung (cha ban, sau khi Ky si ao den bi danh bai o chuong 18).
 Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti le man hinh (100%, 125%, 150%...).
 - **Man chon chuong**: danh sach 20 chuong (dau tich = da thang, o khoa = chua mo), ben phai la chan dung doi thu,
   kieu ban co, do kho, thoi gian, co duoc di lai khong, 1 cau trich loi thoai va thanh tien trinh.
@@ -118,7 +118,7 @@ Choi bang **chuot** hoac **ban phim**. Cua so tu phong to theo do phan giai / ti
 - Dat ten xong la **phan mo dau**: 5 tranh minh hoa + loi dan truyen hien dan tung chu (Vuong quoc Caro va An Ngu Tinh;
   dem trang mau rong cap cong chua; cong chua trong long pha le den; ban la ai - chan dung hiep si + ten ban dat;
   ban do giay da lo trinh 4 vung = nhiem vu). Enter / nhap chuot / nut "Tiep": tranh sau; Esc / "Bo qua": vao man chon chuong.
-  Chan dung la **sprite pixel art toan than** lay tu `assets/nhan-vat.png` (5 cot x 5 hang, moi o 430 x 484 - tach tung nhan vat khoi nen vang, phong 2 lan + lam net canh; Hiep si Thien dung chung hinh Ky si ao den; dung thu tu nhan vat
+  Chan dung la **sprite pixel art toan than** lay tu `assets/nhan-vat.png` (5 cot x 5 hang, moi o 300 x 290 - cat tu the nhan vat trong `Huyet_Nguyet_pixel.png`, giu nguyen diem anh; dung thu tu nhan vat
   trong story.h); khong co file thi ve bang code (pixel hoa chan dung vector). Theo phong cach fantasy: mat vua phai (khong to kieu chibi); phan dien (Krag, Igneel, Dai phap su Yami, Ky si ao den)
   co mat hep xech phat sang, nhech mep lo rang nanh, nen the toi, Ky si ao den co mu giap 2 sung.
   Loi dan truyen nam trong `story.c` (storyPrologue). Nhan vat chinh la hiep si tre: giap thep, ao khoac xanh huy hieu

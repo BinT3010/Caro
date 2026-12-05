@@ -723,7 +723,8 @@ static void testStory(void) {
         unsigned avgN, avgS;
         int nN = avatarColors(c, AV_NORMAL, &avgN);
         avatarColors(c, AV_SHADOW, &avgS);
-        if (nN < 40 || avgS >= avgN) { charsOk = 0; printf("    chan dung %d sai (%d mau)\n", c, nN); }
+        if (nN < 12 || avgS >= avgN) {   /* sprite pixel art: bang mau han che (~16-32 mau) */
+            charsOk = 0; printf("    chan dung %d sai (%d mau)\n", c, nN); }
     }
     langSet(LANG_VI);
     CHECK(charsOk);

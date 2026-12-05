@@ -25,7 +25,7 @@ typedef struct { const char *vi, *en; } StoryText;   /* 1 cau, 2 ngon ngu */
 /* Nhan vat (moi nhan vat co 1 dang ve trong bang LOOKS cua avatar.c) */
 enum {
     CH_YOU, CH_JIN, CH_KRAG, CH_EITRI, CH_MERLIN, CH_KNIGHT, CH_HERMIT, CH_IGNEEL, CH_FAIRY, CH_LANG,
-    CH_ARTHUR, CH_RONIN, CH_FLASHY, CH_ESCANOR, CH_YAMI, CH_KENJI, CH_THIEN, CH_PRINCESS, CH_DRAGON, CH_KING,
+    CH_ARTHUR, CH_RONIN, CH_FLASHY, CH_ESCANOR, CH_YAMI, CH_KENJI, CH_SUNG, CH_PRINCESS, CH_DRAGON, CH_KING,
     CH_MERLIN_DARK, CH_LANG_MAN,    /* Merlin bi dieu khien (chuong 17), Lang dang nguoi (sau khi giai nguyen) */
     CH_COUNT
 };

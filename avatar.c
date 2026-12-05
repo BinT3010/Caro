@@ -232,7 +232,7 @@ static const Look LOOKS[CH_COUNT] = {
                       HS_SLICK, EY_EVIL, MO_SNEER, OF_ROBE, A_WIZHAT | A_BEARD | A_MUSTACHE | A_WRINKLE, 0 },
     [CH_KENJI]    = { SKIN, BLACKH, BROWN_I, RGB(30, 41, 59), RGB(203, 213, 225), RGB(220, 38, 38), RGB(248, 113, 113),
                       HS_BUN, EY_SHARP, MO_FLAT, OF_GI, A_SCAR, 0 },
-    [CH_THIEN]    = { RGB(236, 204, 176), RGB(70, 64, 70), RGB(60, 110, 190), DSTEEL, RGB(30, 30, 40), RGB(250, 204, 21), RGB(56, 189, 248),
+    [CH_SUNG]    = { RGB(236, 204, 176), RGB(70, 64, 70), RGB(60, 110, 190), DSTEEL, RGB(30, 30, 40), RGB(250, 204, 21), RGB(56, 189, 248),
                       HS_SHORT, EY_SHARP, MO_SMILE, OF_ARMOR, A_STUBBLE | A_SCAR | A_WRINKLE | A_CAPE, 0 },
     [CH_PRINCESS] = { RGB(255, 228, 214), RGB(30, 26, 36), RGB(120, 70, 50), RGB(244, 114, 182), RGB(250, 204, 21), RGB(250, 204, 21), RGB(249, 168, 212),
                       HS_LONG, EY_NORMAL, MO_SMILE, OF_GOWN, A_TIARA | A_EARRING | A_BLUSH, 0 },
@@ -1319,9 +1319,9 @@ static HBITMAP renderPixel(int who, int mode) {
  * ve chan dung bang code nhu cu (renderPixel). */
 #define SPR_FILE L"assets\\nhan-vat.png"
 #define SPR_COLS 5
-#define SPR_K 2                       /* tam anh da phong 2 lan + lam net (toa do thiet ke goc x SPR_K) */
-#define SPR_W (215 * SPR_K)
-#define SPR_H (242 * SPR_K)
+#define SPR_K 1                       /* anh pixel art goc: 1 diem nghe thuat = 6 x 6 diem anh */
+#define SPR_W (300 * SPR_K)
+#define SPR_H (290 * SPR_K)
 static struct { unsigned *px; int w, h, tried; } spr;
 
 typedef struct { UINT32 ver; void *cb; BOOL noThread; BOOL noCodecs; } GpStartIn;
@@ -1416,16 +1416,14 @@ static HBITMAP spriteBitmap(int who, int mode) {
             d[y * SPR_W + x] = c;
         }
     if (mode == AV_SAD && who == CH_PRINCESS) {                           /* bi giam: rom le, mieng meu xuong */
-        /* toa do theo o goc 215 x 242; moi diem goc = SPR_K x SPR_K diem */
-        #define SP_(X, Y, C) for (int j_ = 0; j_ < SPR_K; j_++) for (int i_ = 0; i_ < SPR_K; i_++) \
-                                 d[((Y) * SPR_K + j_) * SPR_W + (X) * SPR_K + i_] = (C)
-        unsigned skin = d[(109 * SPR_K) * SPR_W + 109 * SPR_K], tear = 0x8CD2FA, dark = 0x5A2832;
-        for (int x = 100; x <= 118; x++) for (int y = 112; y <= 117; y++) { SP_(x, y, skin); }   /* xoa mieng cuoi */
-        SP_(103, 117, dark); SP_(104, 116, dark); SP_(105, 115, dark);    /* mieng meu: 2 khoe xuong */
-        for (int x = 106; x <= 112; x++) { SP_(x, 114, dark); }
-        SP_(113, 115, dark); SP_(114, 116, dark); SP_(115, 117, dark);
-        for (int y = 103; y <= 111; y++) { SP_(96, y, tear); SP_(97, y, tear); }   /* giot nuoc mat duoi mat trai */
-        SP_(96, 112, 0xFFFFFF); SP_(97, 112, tear);
+        /* toa do theo o 300 x 290 (Huyet_Nguyet_pixel.png); moi diem nghe thuat = 6 x 6 diem anh */
+        #define SP_(X0, Y0, X1, Y1, C) for (int y_ = (Y0); y_ < (Y1); y_++) for (int x_ = (X0); x_ < (X1); x_++) \
+                                           d[y_ * SPR_W + x_] = (C)
+        unsigned skin = d[132 * SPR_W + 150], tear = 0x8CD2FA, dark = 0x5A2832;
+        SP_(144, 138, 156, 144, skin);                                    /* xoa mieng */
+        SP_(144, 138, 156, 141, dark);                                    /* mieng meu: giua cao, 2 khoe xuong */
+        SP_(141, 141, 144, 144, dark); SP_(156, 141, 159, 144, dark);
+        SP_(126, 126, 132, 144, tear); SP_(126, 144, 132, 147, 0xFFFFFF);  /* giot nuoc mat duoi mat trai */
         #undef SP_
     }
     return hb;
