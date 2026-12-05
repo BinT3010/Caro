@@ -57,7 +57,7 @@ console an), di qua 4 buoc co thanh tien trinh o tren:
 2. **Ten nguoi choi 2** - khong cho trung ten nguoi 1 (khong phan biet hoa thuong).
 3. **Thoi gian** - 3 the: 5 phut (Chop nhoang), 10 phut (Tieu chuan), 15 phut (Thong tha) moi ben.
 4. **San dau** - 1 trong 4 ban co cua 4 phan cot truyen, the co ban co thu nho xem truoc, canh nen doi theo san dang chon:
-   Phan 1 giay da cuu 30 x 20 (X / O muc viet tay), Phan 2 ban go soi, Phan 3 ban da khac rune, Phan 4 ban da Hac Long (15 x 15, quan da den / trang).
+   Phan 1 nen dat duoi goc soi 15 x 15 nhu chuong 1 (X / O vach bang que), Phan 2 ban go soi, Phan 3 ban da khac rune, Phan 4 ban da Hac Long (15 x 15, quan da den / trang).
 
 Thi dau tren dung ban co + canh nen cua phan do: ben phai 2 khung nguoi choi (quan co, ten, so nuoc, dong ho dem nguoc),
 "Luot cua <ten>", ti so cac van. Het tran (5 quan, het gio hoac het o): "<ten> THANG!" / HOA, nut **Dau lai** (giu ti so) va

@@ -466,7 +466,9 @@ static void backgroundDim(int part, double amount) {
 /* ---------------- tien ich chuong ---------------- */
 static const Chapter *curCh(void) { return storyGet(dlgChapter); }
 /* Ban co / phan (canh nen) cua tran dang choi: cot truyen theo chuong, nguoi dau nguoi theo san da chon. */
-static const StoryBoard *curBoard(void) { return pvp ? storyBoard(pvpArena) : boardOf(curCh()); }
+/* San dau nguoi dau nguoi: Phan 1 = nen dat duoi goc soi 15 x 15 (nhu chuong 1), Phan 2-4 = ban co cua phan. */
+static const StoryBoard *arenaBoard(int part) { return part == 0 ? storyChapterBoard(0) : storyBoard(part); }
+static const StoryBoard *curBoard(void) { return pvp ? arenaBoard(pvpArena) : boardOf(curCh()); }
 static int curPart(void) { return pvp ? pvpArena : curCh()->part; }
 
 static const char *levelName(int level) {
@@ -1729,19 +1731,24 @@ static void drawPvpTime(void) {
 
 /* Mau nen ban co cua san (khung chan dung, xem truoc) */
 static COLORREF arenaColor(int part) {
-    static const COLORREF C[4] = { RGB(232, 210, 160), RGB(222, 177, 116), RGB(134, 130, 122), RGB(96, 82, 78) };
+    static const COLORREF C[4] = { RGB(150, 112, 76), RGB(222, 177, 116), RGB(134, 130, 122), RGB(96, 82, 78) };
     return C[part & 3];
 }
 
-/* Xem truoc san: ban co thu nho dung kieu ban that (giay da / go soi / da rune / da Hac Long) + vai quan. */
+/* Xem truoc san: ban co thu nho dung kieu ban that (nen dat / go soi / da rune / da Hac Long) + vai quan. */
 static void miniArena(int x, int y, int sz, int part) {
-    static const COLORREF FRAME[4] = { RGB(196, 160, 104), RGB(120, 76, 40), RGB(98, 94, 88), RGB(62, 52, 50) };
-    static const COLORREF GRID[4] = { RGB(150, 108, 62), RGB(110, 72, 36), RGB(62, 60, 56), RGB(228, 216, 200) };
-    const StoryBoard *b = storyBoard(part);
+    static const COLORREF FRAME[4] = { RGB(116, 84, 56), RGB(120, 76, 40), RGB(98, 94, 88), RGB(62, 52, 50) };
+    static const COLORREF GRID[4] = { RGB(70, 46, 28), RGB(110, 72, 36), RGB(62, 60, 56), RGB(228, 216, 200) };
+    const StoryBoard *b = arenaBoard(part);
     int n = b->rows > b->cols ? b->rows : b->cols, cs = (sz - 20) / n;
     int bw = cs * b->cols, bh = cs * b->rows, bx = x + (sz - bw) / 2, by = y + (sz - bh) / 2;
     roundBox(bx - 10, by - 10, bw + 20, bh + 20, 10, FRAME[part & 3], FRAME[part & 3], 0);
     fill(bx, by, bw, bh, arenaColor(part));
+    if (part == 0) {                                                     /* dat: hat cat, soi nho */
+        rngState = 41;
+        for (int i = 0; i < 160; i++) fill(bx + rnd(bw - 2), by + rnd(bh - 2), 2, 2, rnd(2) ? RGB(116, 84, 56) : RGB(178, 140, 100));
+        for (int i = 0; i < 6; i++) disc(bx + 6 + rnd(bw - 12), by + 6 + rnd(bh - 12), 2 + rnd(2), RGB(140, 136, 126));
+    }
     if (part == 1) {                                                     /* van go */
         rngState = 3;
         for (int i = 0; i < 9; i++) { int yy = by + rnd(bh); line(bx, yy, bx + bw, yy + rnd(5) - 2, 1, RGB(206, 158, 98)); }
@@ -1768,10 +1775,12 @@ static void drawPvpArena(void) {
         miniArena(x + 21, y + 18, 220, k);
         textC(x + w / 2, y + 252, storyPartName(k), fBold, c);
         char nm[120];
-        snprintf(nm, sizeof nm, "%s", storyText(storyBoard(k)->name));
+        snprintf(nm, sizeof nm, "%s", storyText(arenaBoard(k)->name));
         fitText(nm, sizeof nm, fSmall, w - 20);
         textC(x + w / 2, y + 282, nm, fSmall, on ? C_TEXT : C_MUTED);
-        const char *pieces = storyBoard(k)->style == BOARD_STYLE_PAPER ? "X / O" : (langGet() == LANG_EN ? "Black / white stones" : "Quân đá đen / trắng");
+        int st = arenaBoard(k)->style;
+        const char *pieces = st == BOARD_STYLE_GROUND ? (langGet() == LANG_EN ? "X / O scratched with a stick" : "X / O vạch bằng que")
+                           : (langGet() == LANG_EN ? "Black / white stones" : "Quân đá đen / trắng");
         textC(x + w / 2, y + 312, pieces, fSmall, C_DIM);
     }
     pvpNav(1);
