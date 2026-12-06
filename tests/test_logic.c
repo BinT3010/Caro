@@ -356,6 +356,65 @@ static void testSaveLoad(void) {
     CHECK(loadGame(file) == SAVE_ERR_IO);
 }
 
+/* Luu / tai van giao dien do hoa: ban co bat ky + san dau, doc ca file console cu. */
+static void testBoardSave(void) {
+    printf("saveBoardGame / loadBoardGame\n");
+    const char *file = "__test_gui.caro";
+    GameSave g, h;
+    memset(&g, 0, sizeof g);
+    g.rows = 15; g.cols = 15; g.arena = 0; g.mode = AI_HARD;
+    strcpy(g.name[0], "Hiệp sĩ trẻ"); strcpy(g.name[1], "Máy (Khó)");
+    g.wins[0] = 2; g.wins[1] = 1; g.draws = 1; g.elapsed = 321; g.curR = 7; g.curC = 9;
+    g.limit = TIME_5_MIN; g.left[0] = 120000; g.left[1] = 250000;
+    g.cell[7][7] = 1; g.cell[7][8] = -1; g.cell[8][8] = 1;
+    CHECK(saveBoardGame(file, &g) == SAVE_OK);
+    CHECK(loadBoardGame(file, &h) == SAVE_OK);
+    CHECK(h.version == 2 && h.rows == 15 && h.cols == 15 && h.arena == 0 && h.mode == AI_HARD);
+    CHECK(strcmp(h.name[0], "Hiệp sĩ trẻ") == 0 && strcmp(h.name[1], "Máy (Khó)") == 0);
+    CHECK(h.wins[0] == 2 && h.wins[1] == 1 && h.draws == 1 && h.elapsed == 321);
+    CHECK(h.limit == TIME_5_MIN && h.left[0] == 120000 && h.left[1] == 250000);
+    CHECK(h.cell[7][7] == 1 && h.cell[7][8] == -1 && h.cell[8][8] == 1 && h.moves == 3 && h.turn == -1);
+    CHECK(h.curR == 7 && h.curC == 9);
+
+    /* san 30 x 20, con tro ngoai ban -> dua ve giua */
+    memset(&g.cell, 0, sizeof g.cell);
+    g.rows = 30; g.cols = 20; g.arena = 3; g.mode = AI_NONE; g.curR = 99;
+    g.cell[29][19] = 1; g.cell[0][0] = -1;
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_OK);
+    CHECK(h.rows == 30 && h.cols == 20 && h.arena == 3 && h.cell[29][19] == 1 && h.cell[0][0] == -1 && h.turn == 1);
+    CHECK(h.curR == 15);
+
+    /* sai luat: O nhieu hon X, da co 5 quan, kich thuoc sai -> tu choi */
+    memset(&g.cell, 0, sizeof g.cell);
+    g.rows = g.cols = 15; g.cell[0][0] = -1;
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_ERR_FORMAT);
+    memset(&g.cell, 0, sizeof g.cell);
+    for (int k = 0; k < 5; k++) { g.cell[3][k] = 1; g.cell[5][k] = -1; }
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_ERR_FORMAT);
+    g.rows = 40;
+    CHECK(saveBoardGame(file, &g) == SAVE_ERR_FORMAT);
+
+    /* file console cu (CARO-SAVE 1, 12 x 12): doc duoc, arena = -1 */
+    resetSession();
+    strcpy(session.name[0], "An");
+    resetData();
+    play(5, 5, 1); play(5, 6, -1);
+    turn = 1;
+    aiLevel = AI_EASY;
+    CHECK(saveGame(file) == SAVE_OK);
+    aiLevel = AI_NONE;
+    CHECK(loadBoardGame(file, &h) == SAVE_OK);
+    CHECK(h.version == 1 && h.rows == 12 && h.cols == 12 && h.arena == -1 && h.mode == AI_EASY);
+    CHECK(strcmp(h.name[0], "An") == 0 && h.cell[5][5] == 1 && h.cell[5][6] == -1 && h.turn == 1 && h.moves == 2);
+
+    FILE *f = fopen(file, "w");
+    fprintf(f, "CARO-SAVE 2\nsize 15 15\narena 7\n");
+    fclose(f);
+    CHECK(loadBoardGame(file, &h) == SAVE_ERR_FORMAT);
+    remove(file);
+    CHECK(loadBoardGame(file, &h) == SAVE_ERR_IO);
+}
+
 static void testSound(void) {
     printf("soundRender\n");
     static unsigned char wav[SOUND_WAV_MAX];
@@ -1018,6 +1077,7 @@ int main(void) {
     testHistorySettings();
     testLang();
     testSaveLoad();
+    testBoardSave();
     testSound();
     testAI();
     testUndo();

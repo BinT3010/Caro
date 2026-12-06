@@ -16,6 +16,8 @@ int  guiLobbyRun(const char *const items[], int n);
 /* Sau khi chon: cua so sanh cho VAN HIEN. Muc dung man console thi goi guiLobbyHide() (an cua so,
  * hien console); muc "Cot truyen" thi chay guiStoryRun(guiLobbyWindow()) ngay tren cung cua so. */
 void guiLobbyHide(void);
+/* Hien lai cua so do hoa (an console) de chay man hinh khac tren do. */
+void guiLobbyShow(void);
 HWND guiLobbyWindow(void);
 /* Doi toan man hinh <-> cua so cho cua so dung chung (ghi vao appFullscreen). */
 void guiLobbyToggleFullscreen(void);

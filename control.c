@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS /* Visual Studio: bo canh bao fopen/sscanf */
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <conio.h>
@@ -604,8 +605,8 @@ static int timeMenu(void) {
     }
 }
 
-/* New Game: chon che do -> dat ten (2 nguoi: nguoi 1 roi nguoi 2; dau may: ten nguoi choi)
- * -> chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
+/* New Game (ban console, chi dung khi dat CARO_CONSOLE_UI): chon che do -> dat ten (2 nguoi: nguoi 1 roi nguoi 2;
+ * dau may: ten nguoi choi) -> chon thoi gian (Quay lai o buoc thoi gian -> chon lai che do). */
 static void newGameMenu(void) {
     const char *const items[] = { tr(S_MODE_2P), tr(S_MODE_AI_EASY), tr(S_MODE_AI_MEDIUM),
                                   tr(S_MODE_AI_HARD), tr(S_BACK) };
@@ -628,13 +629,23 @@ static void storyMenu(void) {
     guiStoryRun(guiLobbyWindow());
 }
 
+/* Moi muc cua sanh cho chay ngay tren cua so do hoa (gui_story.c: guiStoryRun, guiGameRun).
+ * Dat bien moi truong CARO_CONSOLE_UI=1 (hoac CARO_CONSOLE_PVP=1) de dung cac man console cu
+ * (Van moi, Tai van, Lich su, Cai dat) - tests/ui_test.c kiem thu qua console. */
+static int consoleUi(void) { return getenv("CARO_CONSOLE_UI") || getenv("CARO_CONSOLE_PVP"); }
+
 void mainMenu(void) {
+    static const int ENTRY[5] = { GUI_GAME_NEW, -1, GUI_GAME_LOAD, GUI_GAME_HISTORY, GUI_GAME_SETTINGS };
     for (;;) {
         /* tao lai moi lan: ngon ngu co the vua doi trong Cai dat */
         const char *const items[] = { tr(S_MENU_NEW), tr(S_MENU_STORY), tr(S_MENU_LOAD), tr(S_MENU_HISTORY),
                                       tr(S_MENU_SETTINGS), tr(S_MENU_EXIT) };
         int pick = guiLobbyRun(items, 6);        /* sanh cho do hoa (gui_lobby.c) */
-        if (pick != 1) {                         /* cac muc dung man console: an cua so do hoa */
+        if (pick >= 0 && pick <= 4 && pick != 1 && !consoleUi()) {
+            guiGameRun(guiLobbyWindow(), ENTRY[pick]);   /* cung cua so; xong thi hien lai sanh cho */
+            continue;
+        }
+        if (pick != 1) {                         /* ban console: an cua so do hoa */
             guiLobbyHide();
             consoleSyncFullscreen();             /* F11 o sanh cho / cot truyen cung doi console */
             while (_kbhit()) _getch();

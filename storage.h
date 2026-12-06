@@ -37,6 +37,27 @@ int  saveGame(const char *file);
 int  loadGame(const char *file);
 int  listSaves(FileName *names, int max);          /* liet ke *.caro trong thu muc hien tai */
 
+/* ---- luu / tai van cua giao dien do hoa (ban co bat ky + san dau) ----
+ * "CARO-SAVE 2": nhu ban 1 nhung them kich thuoc "size <hang> <cot>" va "arena <0..3>".
+ * loadBoardGame doc duoc ca file cu "CARO-SAVE 1" (ban console 12 x 12, arena = -1). */
+#define SAVE_MAX_SIDE 30
+typedef struct {
+    int version;                    /* 1 = file console 12 x 12, 2 = file giao dien do hoa */
+    int rows, cols;
+    int arena;                      /* 0..3 = san (ban co cua phan cot truyen); -1 = file cu */
+    int mode;                       /* AI_NONE (2 nguoi) / AI_EASY / AI_MEDIUM / AI_HARD */
+    char name[2][NAME_LEN];
+    int wins[2], draws;
+    int elapsed;                    /* giay da choi */
+    int curR, curC;
+    int limit;                      /* giay moi ben (300 / 600 / 900) */
+    long left[2];                   /* ms con lai cua X / O */
+    signed char cell[SAVE_MAX_SIDE][SAVE_MAX_SIDE];    /* 0 / 1 (X) / -1 (O) */
+    int turn, moves;                /* suy ra tu ban co khi tai */
+} GameSave;
+int  saveBoardGame(const char *file, const GameSave *g);
+int  loadBoardGame(const char *file, GameSave *g);  /* SAVE_OK / SAVE_ERR_IO / SAVE_ERR_FORMAT */
+
 /* ---- lich su ---- */
 #define MAX_HISTORY 1000
 typedef struct {

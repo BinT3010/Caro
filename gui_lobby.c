@@ -1168,6 +1168,17 @@ void guiLobbyHide(void) {
     if (con) { ShowWindow(con, SW_SHOW); SetForegroundWindow(con); }
 }
 
+void guiLobbyShow(void) {
+    if (!hwnd) createWindow();
+    if (!hwnd) return;
+    HWND con = GetConsoleWindow();
+    if (con) ShowWindow(con, SW_HIDE);
+    if (fullscreen != appFullscreen) setFullscreen(appFullscreen);
+    ShowWindow(hwnd, (!fullscreen && IsZoomed(hwnd)) ? SW_SHOWMAXIMIZED : SW_SHOW);
+    SetForegroundWindow(hwnd);
+    updateLayout();
+}
+
 HWND guiLobbyWindow(void) {
     if (!hwnd) createWindow();
     return hwnd;

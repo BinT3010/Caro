@@ -246,6 +246,119 @@ int loadGame(const char *file) {
     return SAVE_OK;
 }
 
+/* ---------------- luu / tai van giao dien do hoa (CARO-SAVE 2) ---------------- */
+
+int saveBoardGame(const char *file, const GameSave *g) {
+    if (g->rows < WIN_LEN || g->cols < WIN_LEN || g->rows > SAVE_MAX_SIDE || g->cols > SAVE_MAX_SIDE)
+        return SAVE_ERR_FORMAT;
+    FILE *f = fopen(file, "w");
+    if (!f) return SAVE_ERR_IO;
+    fprintf(f, "CARO-SAVE 2\n");
+    fprintf(f, "size %d %d\n", g->rows, g->cols);
+    fprintf(f, "arena %d\n", g->arena);
+    fprintf(f, "p1 %s\n", g->name[0]);
+    fprintf(f, "p2 %s\n", g->name[1]);
+    fprintf(f, "wins %d %d\n", g->wins[0], g->wins[1]);
+    fprintf(f, "draws %d\n", g->draws);
+    fprintf(f, "elapsed %d\n", g->elapsed);
+    fprintf(f, "cursor %d %d\n", g->curR, g->curC);
+    fprintf(f, "mode %d\n", g->mode);
+    fprintf(f, "clock %d %ld %ld\n", g->limit, g->left[0], g->left[1]);
+    fprintf(f, "board\n");
+    for (int i = 0; i < g->rows; i++)
+        for (int j = 0; j < g->cols; j++)
+            fprintf(f, "%d%c", g->cell[i][j], j == g->cols - 1 ? '\n' : ' ');
+    if (ferror(f)) { fclose(f); return SAVE_ERR_IO; }
+    return fclose(f) == 0 ? SAVE_OK : SAVE_ERR_IO;
+}
+
+/* Ban co da co 5 quan lien tiep (van da xong) -> khong cho tai. */
+static int saveHasFive(const GameSave *g) {
+    static const int D[4][2] = { { 0, 1 }, { 1, 0 }, { 1, 1 }, { 1, -1 } };
+    for (int i = 0; i < g->rows; i++)
+        for (int j = 0; j < g->cols; j++) {
+            int m = g->cell[i][j];
+            if (!m) continue;
+            for (int d = 0; d < 4; d++) {
+                int k = 1;
+                while (k < WIN_LEN) {
+                    int r = i + D[d][0] * k, c = j + D[d][1] * k;
+                    if (r < 0 || c < 0 || r >= g->rows || c >= g->cols || g->cell[r][c] != m) break;
+                    k++;
+                }
+                if (k == WIN_LEN) return 1;
+            }
+        }
+    return 0;
+}
+
+int loadBoardGame(const char *file, GameSave *g) {
+    FILE *f = fopen(file, "r");
+    if (!f) return SAVE_ERR_IO;
+    char line[256];
+    GameSave s;
+    memset(&s, 0, sizeof s);
+    s.arena = -1;
+    s.mode = AI_NONE;
+    s.limit = TIME_DEFAULT;
+    s.left[0] = s.left[1] = TIME_DEFAULT * 1000L;
+    int ok = readLine(f, line, sizeof line);
+    if (ok && strcmp(line, "CARO-SAVE 1") == 0) s.version = 1;
+    else if (ok && strcmp(line, "CARO-SAVE 2") == 0) s.version = 2;
+    else ok = 0;
+    ok = ok && readLine(f, line, sizeof line);
+    if (ok && s.version == 1) {
+        ok = sscanf(line, "size %d", &s.rows) == 1 && s.rows == BOARD_SIZE;
+        s.cols = s.rows;
+    } else if (ok) {
+        ok = sscanf(line, "size %d %d", &s.rows, &s.cols) == 2 && s.rows >= WIN_LEN && s.cols >= WIN_LEN
+             && s.rows <= SAVE_MAX_SIDE && s.cols <= SAVE_MAX_SIDE;
+        ok = ok && readLine(f, line, sizeof line) && sscanf(line, "arena %d", &s.arena) == 1 && s.arena >= 0 && s.arena <= 3;
+    }
+    ok = ok && readLine(f, line, sizeof line) && strncmp(line, "p1 ", 3) == 0;
+    if (ok) sanitizeName(s.name[0], line + 3);
+    ok = ok && readLine(f, line, sizeof line) && strncmp(line, "p2 ", 3) == 0;
+    if (ok) sanitizeName(s.name[1], line + 3);
+    ok = ok && readLine(f, line, sizeof line) && sscanf(line, "wins %d %d", &s.wins[0], &s.wins[1]) == 2
+         && s.wins[0] >= 0 && s.wins[1] >= 0;
+    ok = ok && readLine(f, line, sizeof line) && sscanf(line, "draws %d", &s.draws) == 1 && s.draws >= 0;
+    ok = ok && readLine(f, line, sizeof line) && sscanf(line, "elapsed %d", &s.elapsed) == 1 && s.elapsed >= 0;
+    ok = ok && readLine(f, line, sizeof line) && sscanf(line, "cursor %d %d", &s.curR, &s.curC) == 2;
+    ok = ok && readLine(f, line, sizeof line);
+    if (ok && strncmp(line, "mode ", 5) == 0) {
+        ok = sscanf(line, "mode %d", &s.mode) == 1 && s.mode >= AI_NONE && s.mode <= AI_HARD;
+        ok = ok && readLine(f, line, sizeof line);
+    }
+    if (ok && strncmp(line, "clock ", 6) == 0) {
+        ok = sscanf(line, "clock %d %ld %ld", &s.limit, &s.left[0], &s.left[1]) == 3
+             && (s.limit == TIME_5_MIN || s.limit == TIME_10_MIN || s.limit == TIME_15_MIN)
+             && s.left[0] > 0 && s.left[1] > 0 && s.left[0] <= s.limit * 1000L && s.left[1] <= s.limit * 1000L;
+        ok = ok && readLine(f, line, sizeof line);
+    }
+    ok = ok && strcmp(line, "board") == 0;
+    int nx = 0, no = 0;
+    for (int i = 0; ok && i < s.rows; i++) {
+        ok = readLine(f, line, sizeof line);
+        const char *p = line;
+        for (int j = 0; ok && j < s.cols; j++) {
+            char *end;
+            long v = strtol(p, &end, 10);
+            if (end == p || v < -1 || v > 1) ok = 0;
+            else { s.cell[i][j] = (signed char)v; p = end; nx += v == 1; no += v == -1; }
+        }
+    }
+    fclose(f);
+    /* X luon di truoc: so quan X bang hoac hon O dung 1; van chua ket thuc (chua ai du 5, ban chua day) */
+    ok = ok && (nx == no || nx == no + 1) && nx + no < s.rows * s.cols && !saveHasFive(&s);
+    if (!ok) return SAVE_ERR_FORMAT;
+    s.moves = nx + no;
+    s.turn = nx == no ? 1 : -1;
+    if (s.curR < 0 || s.curR >= s.rows) s.curR = s.rows / 2;
+    if (s.curC < 0 || s.curC >= s.cols) s.curC = s.cols / 2;
+    *g = s;
+    return SAVE_OK;
+}
+
 /* ---------------- lich su ----------------
  * Moi dong:  YYYY-MM-DD HH:MM|ketqua|ten X|ten O|so nuoc|so giay
  */

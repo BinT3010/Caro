@@ -218,6 +218,7 @@ int main(int argc, char **argv) {
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     char cmd[MAX_PATH]; snprintf(cmd, sizeof cmd, "\"%s\"", exe);
     SetEnvironmentVariableA("CARO_NO_FULLSCREEN", "1");   /* test o che do cua so (vi tri / kich thuoc co dinh) */
+    SetEnvironmentVariableA("CARO_CONSOLE_UI", "1");      /* giu cac man console (Van moi, Tai van, Lich su, Cai dat) de doc duoc */
     if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &pi)) {
         logp("Khong chay duoc %s (loi %lu)\n", exe, GetLastError()); return 2;
     }
@@ -228,6 +229,12 @@ int main(int argc, char **argv) {
     Sleep(300);
     hIn = CreateFileA("CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     hOut = CreateFileA("CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+
+    /* Sanh cho doi muc dang chon theo vi tri chuot (ca khi cua so phong to / thu nho nam duoi con tro): dua con tro
+     * ra goc man hinh trong luc test de phim mui ten quyet dinh muc chon; xong tra lai cho cu. */
+    POINT oldCursor;
+    int haveCursor = GetCursorPos(&oldCursor);
+    SetCursorPos(0, 0);
 
     /* ================= A. Menu + 2 nguoi choi, 5 phut ================= */
     logp("\n=== A. MENU CHINH, VAN MOI 2 NGUOI, 5 PHUT ===\n");
@@ -601,6 +608,7 @@ int main(int argc, char **argv) {
     if (w != WAIT_OBJECT_0) TerminateProcess(pi.hProcess, 1);
 
     logp("\nTONG KET: %d dung, %d loi\n", pass, fail);
+    if (haveCursor) SetCursorPos(oldCursor.x, oldCursor.y);
     fclose(logf);
     return fail ? 1 : 0;
 }
