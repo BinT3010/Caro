@@ -11,7 +11,7 @@
  * Man dau tien la dat ten nhan vat chinh (Enter: dong y, Esc / bo trong: giu ten cu). */
 void guiStoryRun(HWND host);     /* chay cho den khi nguoi choi dong cua so / bam Esc o man chon chuong */
 /* Cac man cua sanh cho ve tren cua so host (cung kieu do hoa voi cot truyen):
- *  GUI_GAME_NEW      : chon che do (2 nguoi / may De, Trung binh, Kho) -> dat ten -> thoi gian -> san dau -> thi dau
+ *  GUI_GAME_NEW      : chon che do (nguoi vs nguoi / nguoi vs may -> 3 muc do kho) -> dat ten -> thoi gian -> san dau -> thi dau
  *                      (luu van L, dau may duoc di lai U, het tran: dau lai giu ti so hoac ve sanh cho)
  *  GUI_GAME_LOAD     : danh sach file .caro + xem truoc ban co -> danh tiep
  *  GUI_GAME_HISTORY  : thong ke + bang lich su dau (cuon, xoa)

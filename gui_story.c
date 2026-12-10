@@ -45,7 +45,7 @@
 
 /* ---------------- trang thai ---------------- */
 enum { SCR_SELECT, SCR_DIALOG, SCR_MATCH, SCR_NAME, SCR_PROLOGUE, SCR_PVP_NAME, SCR_PVP_TIME, SCR_PVP_ARENA,
-       SCR_MODE, SCR_LOAD, SCR_HISTORY, SCR_SETTINGS };
+       SCR_MODE, SCR_AI_LEVEL, SCR_LOAD, SCR_HISTORY, SCR_SETTINGS };
 enum { DLG_INTRO, DLG_OUTRO };
 
 /* Ban co cua chuong (chuong 1: nen dat; con lai: theo phan). */
@@ -73,7 +73,8 @@ static int pvpArena;            /* 0..3 = phan cot truyen */
 static const int PVP_TIMES[3] = { TIME_5_MIN, TIME_10_MIN, TIME_15_MIN };
 /* van tu do (khong phai cot truyen): pvp = 1, gameAi = AI_NONE (2 nguoi) hoac muc may (may cam O) */
 static int gameAi;
-static int modeSel;             /* man chon che do: 0 = 2 nguoi, 1..3 = may De / Trung binh / Kho */
+static int modeSel;             /* man chon che do: 0 = nguoi vs nguoi, 1 = nguoi vs may */
+static int aiLevelSel;          /* man chon do kho may: 0 = De, 1 = Trung binh, 2 = Kho */
 static StoryBoard gameSB;       /* ban co cua van tu do (ban sao cua san; van tai tu file cu: 12 x 12) */
 static int baseElapsed;         /* giay da choi truoc khi tai van */
 static char loadedFile[64];     /* file vua tai (goi y ten khi luu lai) */
@@ -1654,19 +1655,21 @@ static HFONT fitFont(const char *s, HFONT big, HFONT sm, int maxW) { return text
 
 static int modeBg(int mode) { return mode == AI_HARD ? 3 : (mode == AI_MEDIUM ? 2 : 0); }   /* canh nen theo doi thu */
 
-/* Tieu de + cac buoc o dau man hinh (che do -> ten -> thoi gian -> san dau). */
+/* Tieu de + cac buoc o dau man hinh (che do -> [do kho] -> ten -> thoi gian -> san dau). */
 static void pvpSteps(void) {
-    int ai = screen == SCR_MODE ? modeSel != 0 : gameAi != 0;
+    int ai = screen == SCR_MODE ? modeSel != 0 : (screen == SCR_AI_LEVEL ? 1 : gameAi != 0);
     StrId L_[5];
     int n = 0;
     L_[n++] = S_GAME_STEP_MODE;
-    if (ai) L_[n++] = S_GAME_STEP_YOU;
+    if (ai) { L_[n++] = S_GAME_STEP_LEVEL; L_[n++] = S_GAME_STEP_YOU; }
     else { L_[n++] = S_PVP_STEP_NAME1; L_[n++] = S_PVP_STEP_NAME2; }
     L_[n++] = S_PVP_STEP_TIME;
     L_[n++] = S_PVP_STEP_ARENA;
-    int step = screen == SCR_MODE ? 0 : screen == SCR_PVP_NAME ? 1 + pvpStep : screen == SCR_PVP_TIME ? n - 2 : n - 1;
+    int step = screen == SCR_MODE ? 0 : screen == SCR_AI_LEVEL ? 1 : screen == SCR_PVP_NAME ? (ai ? 2 : 1 + pvpStep)
+             : screen == SCR_PVP_TIME ? n - 2 : n - 1;
     char t[160];
     if (screen == SCR_MODE) snprintf(t, sizeof t, "%s", tr(S_TITLE_NEW_GAME));
+    else if (screen == SCR_AI_LEVEL) snprintf(t, sizeof t, "%s", tr(S_GAME_TITLE_AI));
     else if (ai) { snprintf(t, sizeof t, "%s  ·  %s", tr(S_GAME_TITLE_AI), levelName(gameAi)); upperUtf8(t, sizeof t); }
     else snprintf(t, sizeof t, "%s", tr(S_PVP_TITLE));
     textC(LW / 2, 18, t, fH1, C_TEXT);
@@ -1700,55 +1703,103 @@ static void pvpNameUtf8(char *u, int cap) {
     if (!WideCharToMultiByte(CP_UTF8, 0, nameW, -1, u, cap, NULL, NULL)) u[0] = 0;
 }
 
-/* ---------------- man chon che do ---------------- */
+/* ---------------- man chon che do (2 muc: nguoi vs nguoi / nguoi vs may) ---------------- */
 static void drawMode(void) {
-    backgroundDim(modeBg(modeSel), 0.55);            /* canh nen doi theo doi thu dang chon */
+    static const COLORREF CARD_C[2] = { C_GOLD, RGB(251, 146, 60) };
+    static const StrId TITLE[2] = { S_GAME_MODE_PVP, S_GAME_MODE_PVE };
+    static const StrId DESC[2] = { S_GAME_MODE_PVP_DESC, S_GAME_MODE_PVE_DESC };
+    backgroundDim(modeSel ? 3 : 0, 0.55);            /* canh nen doi theo che do dang chon */
     pvpSteps();
     textC(LW / 2, 150, tr(S_GAME_MODE_TITLE), fH1, C_TEXT);
-    static const StrId DESC[4] = { S_GAME_MODE_PVP_DESC, S_GAME_AI_DESC1, S_GAME_AI_DESC2, S_GAME_AI_DESC3 };
-    int w = 262, h = 360, gap = 20, x0 = (LW - (4 * w + 3 * gap)) / 2;
-    for (int k = 0; k < 4; k++) {
-        int on = k == modeSel, x = x0 + k * (w + gap), y = 210 - (on ? 10 : 0);
-        COLORREF c = MODE_COLOR[k];
-        roundBox(x + 5, y + 8, w, h, 22, RGB(5, 8, 16), RGB(5, 8, 16), 0);
-        roundBox(x, y, w, h, 22, on ? C_PANEL2 : C_PANEL, on ? c : (hoverBtn == BTN_PVP_OPT0 + k ? C_MUTED : C_LINE), on ? 4 : 2);
+    int w = 400, h = 360, gap = 48, x0 = (LW - (2 * w + gap)) / 2;
+    for (int k = 0; k < 2; k++) {
+        int on = k == modeSel, hov = hoverBtn == BTN_PVP_OPT0 + k, active = on || hov;
+        int x = x0 + k * (w + gap), y = 210 - (on ? 10 : (hov ? 5 : 0));
+        COLORREF c = CARD_C[k];
+        roundBox(x + 5, y + 8, w, h, 24, RGB(5, 8, 16), RGB(5, 8, 16), 0);
+        roundBox(x, y, w, h, 24, active ? C_PANEL2 : C_PANEL, on ? c : (hov ? mix(c, C_MUTED, 0.25) : C_LINE), on ? 4 : (hov ? 3 : 2));
         addHit(x, y, w, h, BTN_PVP_OPT0 + k);
         int cx = x + w / 2;
         if (k == 0) {                                 /* 2 thanh kiem bat cheo + quan X / O */
-            disc(cx, y + 118, 86, mix(c, C_PANEL, on ? 0.8 : 0.88));
-            ring(cx, y + 118, 86, 3, mix(c, C_PANEL, on ? 0.35 : 0.7));
-            sword(cx, y + 108, -2.36, 150);
-            sword(cx, y + 108, -0.79, 150);
-            roundBox(cx - 84, y + 140, 64, 64, 14, RGB(222, 177, 116), RGB(120, 76, 40), 3);
-            roundBox(cx + 20, y + 140, 64, 64, 14, RGB(222, 177, 116), RGB(120, 76, 40), 3);
-            drawPiece(BOARD_STYLE_PAPER, 1, cx - 52, y + 172, 60, 0);
-            drawPiece(BOARD_STYLE_PAPER, -1, cx + 52, y + 172, 60, 0);
-        } else {
-            portraitCard(cx - 75, y + 28, 150, 180, AI_FACE[k], on ? PM_NORMAL : PM_DIM, on ? c : C_LINE);
+            disc(cx, y + 114, 84, mix(c, C_PANEL, active ? 0.8 : 0.88));
+            ring(cx, y + 114, 84, 3, mix(c, C_PANEL, active ? 0.35 : 0.7));
+            sword(cx, y + 104, -2.36, 150);
+            sword(cx, y + 104, -0.79, 150);
+            roundBox(cx - 88, y + 136, 64, 64, 14, RGB(222, 177, 116), RGB(120, 76, 40), 3);
+            roundBox(cx + 24, y + 136, 64, 64, 14, RGB(222, 177, 116), RGB(120, 76, 40), 3);
+            drawPiece(BOARD_STYLE_PAPER, 1, cx - 56, y + 168, 60, 0);
+            drawPiece(BOARD_STYLE_PAPER, -1, cx + 56, y + 168, 60, 0);
+        } else {                                      /* 3 doi thu cua may: Jin (De), Arthur (Trung binh), Hoa Long (Kho) */
+            disc(cx, y + 118, 86, mix(c, C_PANEL, active ? 0.82 : 0.90));
+            portraitCard(cx - 148, y + 66, 95, 114, CH_JIN, active ? PM_NORMAL : PM_DIM, active ? MODE_COLOR[1] : C_LINE);
+            portraitCard(cx + 53, y + 66, 95, 114, CH_ARTHUR, active ? PM_NORMAL : PM_DIM, active ? MODE_COLOR[2] : C_LINE);
+            portraitCard(cx - 60, y + 40, 120, 144, CH_DRAGON, active ? PM_NORMAL : PM_DIM, active ? MODE_COLOR[3] : C_LINE);
         }
         char t[120];
-        if (k == 0) snprintf(t, sizeof t, "%s", tr(S_GAME_MODE_PVP));
-        else snprintf(t, sizeof t, tr(S_GAME_MODE_AI), levelName(k));
-        textC(cx, y + 236 + (fitFont(t, fH2, fBold, w - 24) == fH2 ? 0 : 3), t, fitFont(t, fH2, fBold, w - 24), c);
+        snprintf(t, sizeof t, "%s", tr(TITLE[k]));
+        HFONT tf = fitFont(t, fH1, fH2, w - 24);
+        textC(cx, y + 230 + (tf == fH1 ? 0 : 4), t, tf, c);
         snprintf(t, sizeof t, "%s", tr(DESC[k]));
-        fitText(t, sizeof t, fSmall, w - 24);
-        textC(cx, y + 272, t, fSmall, on ? C_TEXT : C_MUTED);
+        fitText(t, sizeof t, fSmall, w - 28);
+        textC(cx, y + 274, t, fSmall, active ? C_TEXT : C_MUTED);
         if (k == 0) {
-            textC(cx, y + 310, "X   vs   O", fBold, on ? C_TEXT : C_DIM);
-        } else for (int i = 0; i < 3; i++) {      /* do kho: 1-3 vien ngoc */
-            int gx = cx - 36 + i * 36, gy = y + 320;
-            POINT d[4] = { { gx, gy - 11 }, { gx + 9, gy }, { gx, gy + 11 }, { gx - 9, gy } };
-            polyF(d, 4, i < k ? c : C_LINE);
+            roundBox(cx - 84, y + 308, 168, 30, 30, mix(c, C_PANEL, active ? 0.78 : 0.88), active ? c : C_LINE, 1);
+            textC(cx, y + 310, "X   vs   O", fBold, active ? C_TEXT : C_DIM);
+        } else {                                      /* 3 nhan nho goi y 3 muc do kho */
+            int pw[3], gapP = 10, totalW = 2 * gapP;
+            for (int i = 0; i < 3; i++) { pw[i] = textW(levelName(i + 1), fSmall) + 22; totalW += pw[i]; }
+            int px = cx - totalW / 2;
+            for (int i = 0; i < 3; i++) {
+                COLORREF lc = MODE_COLOR[i + 1];
+                roundBox(px, y + 308, pw[i], 30, 30, mix(lc, C_PANEL, active ? 0.72 : 0.86), active ? lc : C_LINE, 1);
+                textC(px + pw[i] / 2, y + 312, levelName(i + 1), fSmall, active ? C_TEXT : C_MUTED);
+                px += pw[i] + gapP;
+            }
         }
     }
     button(LW / 2 - 270, 600, 250, 56, tr(S_PVP_BACK), BTN_PVP_BACK, C_MUTED, 0, 1);
-    button(LW / 2 + 20, 600, 250, 56, tr(S_PVP_NEXT), BTN_PVP_OK, MODE_COLOR[modeSel], 1, 1);
+    button(LW / 2 + 20, 600, 250, 56, tr(S_PVP_NEXT), BTN_PVP_OK, CARD_C[modeSel], 1, 1);
     hint(tr(S_GAME_HINT_MODE));
 }
 
-/* Chon xong che do: phien moi (ten mac dinh tu Cai dat; dau may: may cam O) -> dat ten. */
-static void modeChosen(void) {
-    gameAi = modeSel;                                /* AI_NONE = 0, AI_EASY = 1 ... AI_HARD = 3 */
+/* ---------------- man chon 3 muc do kho (sau khi chon Nguoi vs May) ---------------- */
+static void drawAiLevel(void) {
+    static const StrId DESC[3] = { S_GAME_AI_DESC1, S_GAME_AI_DESC2, S_GAME_AI_DESC3 };
+    backgroundDim(modeBg(aiLevelSel + 1), 0.55);     /* canh nen doi theo muc do kho dang chon */
+    pvpSteps();
+    textC(LW / 2, 150, tr(S_GAME_LEVEL_TITLE), fH1, C_TEXT);
+    int w = 290, h = 360, gap = 36, x0 = (LW - (3 * w + 2 * gap)) / 2;
+    for (int k = 0; k < 3; k++) {
+        int level = k + 1;
+        int on = k == aiLevelSel, hov = hoverBtn == BTN_PVP_OPT0 + k, active = on || hov;
+        int x = x0 + k * (w + gap), y = 210 - (on ? 10 : (hov ? 5 : 0));
+        COLORREF c = MODE_COLOR[level];
+        roundBox(x + 5, y + 8, w, h, 22, RGB(5, 8, 16), RGB(5, 8, 16), 0);
+        roundBox(x, y, w, h, 22, active ? C_PANEL2 : C_PANEL, on ? c : (hov ? mix(c, C_MUTED, 0.25) : C_LINE), on ? 4 : (hov ? 3 : 2));
+        addHit(x, y, w, h, BTN_PVP_OPT0 + k);
+        int cx = x + w / 2;
+        portraitCard(cx - 75, y + 24, 150, 180, AI_FACE[level], active ? PM_NORMAL : PM_DIM, active ? c : C_LINE);
+        char t[120];
+        snprintf(t, sizeof t, "%s", levelName(level));
+        HFONT tf = fitFont(t, fH1, fH2, w - 24);
+        textC(cx, y + 230 + (tf == fH1 ? 0 : 4), t, tf, c);
+        snprintf(t, sizeof t, "%s", tr(DESC[k]));
+        fitText(t, sizeof t, fSmall, w - 24);
+        textC(cx, y + 274, t, fSmall, active ? C_TEXT : C_MUTED);
+        for (int i = 0; i < 3; i++) {                 /* do kho: 1-3 vien ngoc */
+            int gx = cx - 36 + i * 36, gy = y + 322;
+            POINT d[4] = { { gx, gy - 11 }, { gx + 9, gy }, { gx, gy + 11 }, { gx - 9, gy } };
+            polyF(d, 4, i < level ? c : C_LINE);
+        }
+    }
+    button(LW / 2 - 270, 600, 250, 56, tr(S_PVP_BACK), BTN_PVP_BACK, C_MUTED, 0, 1);
+    button(LW / 2 + 20, 600, 250, 56, tr(S_PVP_NEXT), BTN_PVP_OK, MODE_COLOR[aiLevelSel + 1], 1, 1);
+    hint(tr(S_PVP_HINT_PICK));
+}
+
+/* Khoi tao phien moi cho che do da chon (ten mac dinh tu Cai dat; dau may: may cam O) -> dat ten. */
+static void startFreeName(int ai) {
+    gameAi = ai;                                      /* AI_NONE = 0, AI_EASY = 1 ... AI_HARD = 3 */
     resetSession();
     if (gameAi) snprintf(session.name[1], NAME_LEN, "%s", aiName(gameAi));
     pvpStep = 0;
@@ -1759,6 +1810,20 @@ static void modeChosen(void) {
     setTitle(gameAi ? S_GAME_AI_WINDOW_TITLE : S_PVP_WINDOW_TITLE);
     soundPlay(SND_MENU);
 }
+
+/* Chon che do: 2 nguoi -> dat ten ngay; nguoi vs may -> mo man chon 3 muc do kho. */
+static void modeChosen(void) {
+    if (modeSel == 0) {
+        startFreeName(AI_NONE);
+    } else {
+        hoverBtn = BTN_NONE;
+        screen = SCR_AI_LEVEL;
+        setTitle(S_GAME_AI_WINDOW_TITLE);
+        soundPlay(SND_MENU);
+    }
+}
+
+static void aiLevelChosen(void) { startFreeName(aiLevelSel + 1); }
 
 /* ---------------- dat ten ---------------- */
 static void drawPvpName(void) {
@@ -1816,8 +1881,10 @@ static void pvpBack(void) {
     nameLen = 0;
     nameWarnTick = 0;
     hoverBtn = BTN_NONE;
-    if (screen == SCR_PVP_NAME) {
+    if (screen == SCR_AI_LEVEL) { screen = SCR_MODE; setTitle(S_GAME_WINDOW_TITLE); }
+    else if (screen == SCR_PVP_NAME) {
         if (pvpStep == 1) pvpStep = 0;
+        else if (gameAi) { screen = SCR_AI_LEVEL; setTitle(S_GAME_AI_WINDOW_TITLE); }
         else { screen = SCR_MODE; setTitle(S_GAME_WINDOW_TITLE); }
     }
     else if (screen == SCR_PVP_TIME) { screen = SCR_PVP_NAME; pvpStep = gameAi ? 0 : 1; }
@@ -2754,11 +2821,12 @@ static void setKey(int vk) {
     else if (vk == VK_ESCAPE) setDone();
 }
 
-/* ---------------- chon (che do / thoi gian / san dau) ---------------- */
+/* ---------------- chon (che do / do kho / thoi gian / san dau) ---------------- */
 
-/* Chon tuy chon k: bam lai tuy chon dang chon = sang buoc tiep. */
+/* Chon tuy chon k: o man che do / do kho, bam 1 lan la vao ngay; man khac bam lai = sang buoc tiep. */
 static int *pickVar(int *n) {
-    if (screen == SCR_MODE) { *n = 4; return &modeSel; }
+    if (screen == SCR_MODE) { *n = 2; return &modeSel; }
+    if (screen == SCR_AI_LEVEL) { *n = 3; return &aiLevelSel; }
     if (screen == SCR_PVP_TIME) { *n = 3; return &pvpTimeSel; }
     *n = 4;
     return &pvpArena;
@@ -2767,6 +2835,7 @@ static int *pickVar(int *n) {
 static void pvpOk(void) {
     hoverBtn = BTN_NONE;
     if (screen == SCR_MODE) modeChosen();
+    else if (screen == SCR_AI_LEVEL) aiLevelChosen();
     else if (screen == SCR_PVP_NAME) pvpNameConfirm();
     else if (screen == SCR_PVP_TIME) { screen = SCR_PVP_ARENA; soundPlay(SND_MENU); }
     else if (screen == SCR_PVP_ARENA) beginFreeMatch();
@@ -2775,6 +2844,7 @@ static void pvpOk(void) {
 static void pvpOption(int k) {
     int n, *v = pickVar(&n);
     if (k < 0 || k >= n) return;
+    if (screen == SCR_MODE || screen == SCR_AI_LEVEL) { *v = k; pvpOk(); return; }
     if (*v == k) pvpOk();
     else { *v = k; soundPlay(SND_MENU); }
 }
@@ -2893,7 +2963,7 @@ static void doAction(int id) {
 }
 
 static void onKey(int vk) {
-    if (screen == SCR_MODE || screen == SCR_PVP_TIME || screen == SCR_PVP_ARENA) { pvpPickKey(vk); return; }
+    if (screen == SCR_MODE || screen == SCR_AI_LEVEL || screen == SCR_PVP_TIME || screen == SCR_PVP_ARENA) { pvpPickKey(vk); return; }
     if (screen == SCR_LOAD) { loadKey(vk); return; }
     if (screen == SCR_HISTORY) { histKey(vk); return; }
     if (screen == SCR_SETTINGS) { setKey(vk); return; }
@@ -3322,6 +3392,7 @@ static void paint(HDC target) {
     else if (screen == SCR_PVP_TIME) drawPvpTime();
     else if (screen == SCR_PVP_ARENA) drawPvpArena();
     else if (screen == SCR_MODE) drawMode();
+    else if (screen == SCR_AI_LEVEL) drawAiLevel();
     else if (screen == SCR_LOAD) drawLoad();
     else if (screen == SCR_HISTORY) drawHistory();
     else if (screen == SCR_SETTINGS) drawSettingsGui();
