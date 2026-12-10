@@ -864,8 +864,8 @@ static void testStory(void) {
     langSet(LANG_VI);
     CHECK(uiOk);
 
-    /* ban co theo phan: phan 1 la giay vo 30 hang x 20 cot */
-    CHECK(storyBoard(0)->rows == 30 && storyBoard(0)->cols == 20 && storyBoard(0)->style == BOARD_STYLE_PAPER);
+    /* ban co theo phan: phan 1 la nen dat 15 x 15 (vach bang que) */
+    CHECK(storyBoard(0)->rows == 15 && storyBoard(0)->cols == 15 && storyBoard(0)->style == BOARD_STYLE_GROUND);
     CHECK(storyChapterBoard(0)->rows == 15 && storyChapterBoard(0)->cols == 15 && storyChapterBoard(0)->style == BOARD_STYLE_GROUND);
     CHECK(storyChapterBoard(1) == storyBoard(0) && storyChapterBoard(19) == storyBoard(3));
     CHECK(utf8Width(storyText(storyChapterBoard(0)->name)) <= 32);
