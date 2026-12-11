@@ -1,6 +1,6 @@
-/* Kiem thu phan logic (model + storage + sound), KHONG can man hinh console.
+/* Kiem thu phan logic (model + storage + sound + video), KHONG can man hinh console.
  * Bien dich va chay tu thu muc du an:
- *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c avatar.c board.c -o test_logic.exe -lwinmm -lgdi32
+ *   gcc -std=c99 -Wall -Wextra -I. tests/test_logic.c model.c storage.c sound.c ai.c utf8.c lang.c story.c avatar.c board.c video.c -o test_logic.exe -lwinmm -lgdi32
  *   test_logic.exe
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -17,6 +17,7 @@
 #include "story.h"
 #include "board.h"
 #include "avatar.h"
+#include "video.h"
 #include "view.h"   /* chi lay hang so man hinh (SCREEN_W, HUD_W) */
 #include <stdlib.h>
 
@@ -407,12 +408,132 @@ static void testBoardSave(void) {
     CHECK(h.version == 1 && h.rows == 12 && h.cols == 12 && h.arena == -1 && h.mode == AI_EASY);
     CHECK(strcmp(h.name[0], "An") == 0 && h.cell[5][5] == 1 && h.cell[5][6] == -1 && h.turn == 1 && h.moves == 2);
 
+    /* luu / tai van da ket thuc + lich su nuoc di + cot truyen + het gio */
+    memset(&g, 0, sizeof g);
+    g.rows = 15; g.cols = 15; g.arena = 2; g.mode = AI_MEDIUM; g.storyChapter = 11;
+    g.hasChars = 1; g.chars[0] = CH_YOU; g.chars[1] = CH_ARTHUR;
+    strcpy(g.name[0], "Bình"); strcpy(g.name[1], "Đội trưởng Arthur");
+    g.limit = TIME_10_MIN; g.left[0] = 520000; g.left[1] = 540000; g.elapsed = 140;
+    g.finished = 1; g.result = RES_X_WIN; g.timeout = 0;
+    static const int winSeq[9][2] = { {7,5},{6,5}, {7,6},{6,6}, {7,7},{6,7}, {7,8},{6,8}, {7,9} };
+    g.histCount = 9;
+    for (int k = 0; k < 9; k++) {
+        g.histR[k] = (short)winSeq[k][0];
+        g.histC[k] = (short)winSeq[k][1];
+        g.histLeft[k][0] = 600000 - (k + 1) * 5000L;
+        g.histLeft[k][1] = 600000 - (k + 1) * 4000L;
+        g.cell[winSeq[k][0]][winSeq[k][1]] = (k % 2 == 0) ? 1 : -1;
+    }
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_OK);
+    CHECK(h.finished == 1 && h.result == RES_X_WIN && h.timeout == 0 && h.storyChapter == 11);
+    CHECK(h.hasChars == 1 && h.chars[0] == CH_YOU && h.chars[1] == CH_ARTHUR);
+    CHECK(h.histCount == 9 && h.histR[8] == 7 && h.histC[8] == 9 && h.histLeft[0][0] == 595000);
+
+    /* het gio: ben thua con 0 ms, khong can 5 quan van hop le khi timeout = 1 */
+    memset(&g, 0, sizeof g);
+    g.rows = 15; g.cols = 15; g.arena = 0; g.mode = AI_EASY;
+    strcpy(g.name[0], "A"); strcpy(g.name[1], "Máy (Dễ)");
+    g.limit = TIME_5_MIN; g.left[0] = 0; g.left[1] = 295000;
+    g.finished = 1; g.result = RES_O_WIN; g.timeout = 1;
+    g.histCount = 2;
+    g.histR[0] = 7; g.histC[0] = 7; g.cell[7][7] = 1;
+    g.histR[1] = 7; g.histC[1] = 8; g.cell[7][8] = -1;
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_OK);
+    CHECK(h.finished == 1 && h.result == RES_O_WIN && h.timeout == 1 && h.left[0] == 0 && h.histCount == 2);
+
+    /* sai: ghi finished=1, timeout=0, RES_X_WIN nhung khong co 5 quan -> tu choi */
+    g.timeout = 0; g.result = RES_X_WIN;
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_ERR_FORMAT);
+
+    /* sai: lich su khong khop voi ban co -> tu choi */
+    g.timeout = 1; g.result = RES_O_WIN;
+    g.histR[1] = 0; g.histC[1] = 0;
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_ERR_FORMAT);
+
+    /* hoa: ban 5x5 day, finished=1, result=RES_DRAW */
+    memset(&g, 0, sizeof g);
+    g.rows = 5; g.cols = 5; g.arena = 1; g.mode = AI_NONE;
+    strcpy(g.name[0], "A"); strcpy(g.name[1], "B");
+    g.limit = TIME_5_MIN; g.left[0] = 100000; g.left[1] = 90000;
+    g.finished = 1; g.result = RES_DRAW;
+    {
+        static const char pat[5][6] = { "XXOOX", "OOXXO", "XXOOX", "OOXXO", "XXOOX" };
+        int xs[13][2], os[12][2], nx2 = 0, no2 = 0;
+        for (int r = 0; r < 5; r++)
+            for (int c = 0; c < 5; c++) {
+                if (pat[r][c] == 'X') { xs[nx2][0] = r; xs[nx2++][1] = c; g.cell[r][c] = 1; }
+                else { os[no2][0] = r; os[no2++][1] = c; g.cell[r][c] = -1; }
+            }
+        for (int k = 0; k < 13; k++) {
+            g.histR[g.histCount] = (short)xs[k][0]; g.histC[g.histCount++] = (short)xs[k][1];
+            if (k < 12) { g.histR[g.histCount] = (short)os[k][0]; g.histC[g.histCount++] = (short)os[k][1]; }
+        }
+    }
+    CHECK(saveBoardGame(file, &g) == SAVE_OK && loadBoardGame(file, &h) == SAVE_OK);
+    CHECK(h.finished == 1 && h.result == RES_DRAW && h.moves == 25 && h.histCount == 25);
+
     FILE *f = fopen(file, "w");
     fprintf(f, "CARO-SAVE 2\nsize 15 15\narena 7\n");
     fclose(f);
     CHECK(loadBoardGame(file, &h) == SAVE_ERR_FORMAT);
     remove(file);
     CHECK(loadBoardGame(file, &h) == SAVE_ERR_IO);
+}
+
+static void testVideoExport(void) {
+    printf("xuat video (AVI thuan C / MP4 ffmpeg)\n");
+    const int W = 160, H = 96;
+    unsigned char *f1 = (unsigned char *)calloc((size_t)W * H * 4, 1);
+    unsigned char *f2 = (unsigned char *)calloc((size_t)W * H * 4, 1);
+    for (int i = 0; i < W * H; i++) {
+        f1[4 * i + 0] = 200; f1[4 * i + 1] = 80; f1[4 * i + 2] = 30; f1[4 * i + 3] = 255;
+        f2[4 * i + 0] = 40;  f2[4 * i + 1] = 180; f2[4 * i + 2] = 220; f2[4 * i + 3] = 255;
+    }
+    VideoSoundEvent ev[2] = { { 0, SND_START }, { 5, SND_WIN } };
+
+    /* 1. AVI thuan C (khong phu thuoc ffmpeg) */
+    const char *aviPath = "__test_out.avi";
+    VideoWriter *vw = videoBegin(aviPath, W, H, 10, ev, 2, 60);
+    CHECK(vw != NULL);
+    CHECK(vw && videoWriteFrame(vw, f1, 5));
+    CHECK(vw && videoWriteFrame(vw, f2, 5));
+    CHECK(vw && videoFinish(vw, 1));
+    FILE *f = fopen(aviPath, "rb");
+    unsigned char hdr[16];
+    long sz = 0;
+    if (f) {
+        fread(hdr, 1, 12, f);
+        fseek(f, 0, SEEK_END);
+        sz = ftell(f);
+        fclose(f);
+    }
+    CHECK(f != NULL && memcmp(hdr, "RIFF", 4) == 0 && memcmp(hdr + 8, "AVI ", 4) == 0 && sz > W * H * 3 * 2);
+    remove(aviPath);
+
+    /* 2. Huy xuat -> xoa file dang ghi */
+    vw = videoBegin(aviPath, W, H, 10, ev, 2, 60);
+    CHECK(vw != NULL && videoWriteFrame(vw, f1, 3) && !videoFinish(vw, 0));
+    CHECK(!fileExists(aviPath));
+
+    /* 3. MP4 qua ffmpeg (neu may co san) */
+    if (videoHasFfmpeg()) {
+        const char *mp4Path = "__test_out.mp4";
+        vw = videoBegin(mp4Path, W, H, 10, ev, 2, 60);
+        CHECK(vw != NULL && videoWriteFrame(vw, f1, 5) && videoWriteFrame(vw, f2, 5) && videoFinish(vw, 1));
+        f = fopen(mp4Path, "rb");
+        sz = 0;
+        memset(hdr, 0, sizeof hdr);
+        if (f) {
+            fread(hdr, 1, 12, f);
+            fseek(f, 0, SEEK_END);
+            sz = ftell(f);
+            fclose(f);
+        }
+        CHECK(f != NULL && memcmp(hdr + 4, "ftyp", 4) == 0 && sz > 1000);
+        remove(mp4Path);
+    }
+    free(f1);
+    free(f2);
 }
 
 static void testSound(void) {
@@ -1078,6 +1199,7 @@ int main(void) {
     testLang();
     testSaveLoad();
     testBoardSave();
+    testVideoExport();
     testSound();
     testAI();
     testUndo();

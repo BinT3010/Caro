@@ -10,6 +10,7 @@
 #include "ai.h"
 #include "utf8.h"
 #include "lang.h"
+#include "story.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -251,6 +252,7 @@ int loadGame(const char *file) {
 int saveBoardGame(const char *file, const GameSave *g) {
     if (g->rows < WIN_LEN || g->cols < WIN_LEN || g->rows > SAVE_MAX_SIDE || g->cols > SAVE_MAX_SIDE)
         return SAVE_ERR_FORMAT;
+    if (g->histCount < 0 || g->histCount > g->rows * g->cols) return SAVE_ERR_FORMAT;
     FILE *f = fopen(file, "w");
     if (!f) return SAVE_ERR_IO;
     fprintf(f, "CARO-SAVE 2\n");
@@ -264,6 +266,18 @@ int saveBoardGame(const char *file, const GameSave *g) {
     fprintf(f, "cursor %d %d\n", g->curR, g->curC);
     fprintf(f, "mode %d\n", g->mode);
     fprintf(f, "clock %d %ld %ld\n", g->limit, g->left[0], g->left[1]);
+    if (g->finished) fprintf(f, "status 1 %d %d\n", g->result, g->timeout ? 1 : 0);
+    else fprintf(f, "status 0 %d 0\n", RES_NONE);
+    if (g->storyChapter > 0 && g->storyChapter <= STORY_CHAPTERS)
+        fprintf(f, "story %d\n", g->storyChapter);
+    if (g->hasChars && g->chars[0] >= 0 && g->chars[0] < CH_COUNT && g->chars[1] >= 0 && g->chars[1] < CH_COUNT)
+        fprintf(f, "chars %d %d\n", g->chars[0], g->chars[1]);
+    if (g->exactFive) fprintf(f, "exact5 1\n");
+    if (g->histCount > 0) {
+        fprintf(f, "history %d\n", g->histCount);
+        for (int k = 0; k < g->histCount; k++)
+            fprintf(f, "%d %d %ld %ld\n", (int)g->histR[k], (int)g->histC[k], g->histLeft[k][0], g->histLeft[k][1]);
+    }
     fprintf(f, "board\n");
     for (int i = 0; i < g->rows; i++)
         for (int j = 0; j < g->cols; j++)
@@ -272,24 +286,43 @@ int saveBoardGame(const char *file, const GameSave *g) {
     return fclose(f) == 0 ? SAVE_OK : SAVE_ERR_IO;
 }
 
-/* Ban co da co 5 quan lien tiep (van da xong) -> khong cho tai. */
-static int saveHasFive(const GameSave *g) {
+/* Quan `mark` (1 hoac -1) co hang thang tren ban co? exactFive = 1: chi dung WIN_LEN quan. */
+static int saveHasWin(const GameSave *g, int mark, int exactFive) {
     static const int D[4][2] = { { 0, 1 }, { 1, 0 }, { 1, 1 }, { 1, -1 } };
     for (int i = 0; i < g->rows; i++)
         for (int j = 0; j < g->cols; j++) {
-            int m = g->cell[i][j];
-            if (!m) continue;
+            if (g->cell[i][j] != mark) continue;
             for (int d = 0; d < 4; d++) {
+                int pr = i - D[d][0], pc = j - D[d][1];
+                if (pr >= 0 && pc >= 0 && pr < g->rows && pc < g->cols && g->cell[pr][pc] == mark)
+                    continue;                           /* chi dem tu dau day */
                 int k = 1;
-                while (k < WIN_LEN) {
+                for (;;) {
                     int r = i + D[d][0] * k, c = j + D[d][1] * k;
-                    if (r < 0 || c < 0 || r >= g->rows || c >= g->cols || g->cell[r][c] != m) break;
+                    if (r < 0 || c < 0 || r >= g->rows || c >= g->cols || g->cell[r][c] != mark) break;
                     k++;
                 }
-                if (k == WIN_LEN) return 1;
+                if (exactFive ? (k == WIN_LEN) : (k >= WIN_LEN)) return 1;
             }
         }
     return 0;
+}
+
+/* Kiem tra lich su nuoc di (neu co): phai khop tung nuoc X, O, X... voi trang thai ban co. */
+static int saveHistoryMatches(const GameSave *s, int total) {
+    if (s->histCount == 0) return 1;
+    if (s->histCount != total) return 0;
+    signed char sim[SAVE_MAX_SIDE][SAVE_MAX_SIDE];
+    memset(sim, 0, sizeof sim);
+    for (int k = 0; k < s->histCount; k++) {
+        int r = s->histR[k], c = s->histC[k];
+        if (r < 0 || c < 0 || r >= s->rows || c >= s->cols || sim[r][c] != 0) return 0;
+        sim[r][c] = (k % 2 == 0) ? 1 : -1;
+    }
+    for (int i = 0; i < s->rows; i++)
+        for (int j = 0; j < s->cols; j++)
+            if (sim[i][j] != s->cell[i][j]) return 0;
+    return 1;
 }
 
 int loadBoardGame(const char *file, GameSave *g) {
@@ -302,6 +335,7 @@ int loadBoardGame(const char *file, GameSave *g) {
     s.mode = AI_NONE;
     s.limit = TIME_DEFAULT;
     s.left[0] = s.left[1] = TIME_DEFAULT * 1000L;
+    s.result = RES_NONE;
     int ok = readLine(f, line, sizeof line);
     if (ok && strcmp(line, "CARO-SAVE 1") == 0) s.version = 1;
     else if (ok && strcmp(line, "CARO-SAVE 2") == 0) s.version = 2;
@@ -332,7 +366,49 @@ int loadBoardGame(const char *file, GameSave *g) {
     if (ok && strncmp(line, "clock ", 6) == 0) {
         ok = sscanf(line, "clock %d %ld %ld", &s.limit, &s.left[0], &s.left[1]) == 3
              && (s.limit == TIME_5_MIN || s.limit == TIME_10_MIN || s.limit == TIME_15_MIN)
-             && s.left[0] > 0 && s.left[1] > 0 && s.left[0] <= s.limit * 1000L && s.left[1] <= s.limit * 1000L;
+             && s.left[0] >= 0 && s.left[1] >= 0 && s.left[0] <= s.limit * 1000L && s.left[1] <= s.limit * 1000L;
+        ok = ok && readLine(f, line, sizeof line);
+    }
+    /* Cac dong mo rong tuy chon (file cu khong co van doc duoc): status, story, chars, exact5, history */
+    while (ok && strcmp(line, "board") != 0) {
+        if (strncmp(line, "status ", 7) == 0) {
+            int fin = 0, res = RES_NONE, to = 0;
+            ok = sscanf(line, "status %d %d %d", &fin, &res, &to) == 3
+                 && (fin == 0 || fin == 1) && (to == 0 || to == 1)
+                 && (res == RES_NONE || res == RES_X_WIN || res == RES_O_WIN || res == RES_DRAW);
+            if (ok) { s.finished = fin; s.result = res; s.timeout = to; }
+        } else if (strncmp(line, "story ", 6) == 0) {
+            int ch = 0;
+            ok = sscanf(line, "story %d", &ch) == 1 && ch >= 0 && ch <= STORY_CHAPTERS;
+            if (ok) s.storyChapter = ch;
+        } else if (strncmp(line, "chars ", 6) == 0) {
+            int c0 = 0, c1 = 0;
+            ok = sscanf(line, "chars %d %d", &c0, &c1) == 2 && c0 >= 0 && c0 < CH_COUNT && c1 >= 0 && c1 < CH_COUNT;
+            if (ok) { s.hasChars = 1; s.chars[0] = c0; s.chars[1] = c1; }
+        } else if (strncmp(line, "exact5 ", 7) == 0) {
+            int ex = 0;
+            ok = sscanf(line, "exact5 %d", &ex) == 1 && (ex == 0 || ex == 1);
+            if (ok) s.exactFive = ex;
+        } else if (strncmp(line, "history ", 8) == 0) {
+            int cnt = 0;
+            ok = sscanf(line, "history %d", &cnt) == 1 && cnt >= 0 && cnt <= s.rows * s.cols;
+            for (int k = 0; ok && k < cnt; k++) {
+                int r = 0, c = 0;
+                long lx = 0, lo = 0;
+                ok = readLine(f, line, sizeof line);
+                int got = ok ? sscanf(line, "%d %d %ld %ld", &r, &c, &lx, &lo) : 0;
+                ok = ok && (got == 2 || got == 4) && r >= 0 && r < s.rows && c >= 0 && c < s.cols;
+                if (ok) {
+                    s.histR[k] = (short)r;
+                    s.histC[k] = (short)c;
+                    s.histLeft[k][0] = got == 4 && lx >= 0 ? lx : 0;
+                    s.histLeft[k][1] = got == 4 && lo >= 0 ? lo : 0;
+                }
+            }
+            if (ok) s.histCount = cnt;
+        } else {
+            ok = 0;
+        }
         ok = ok && readLine(f, line, sizeof line);
     }
     ok = ok && strcmp(line, "board") == 0;
@@ -348,8 +424,30 @@ int loadBoardGame(const char *file, GameSave *g) {
         }
     }
     fclose(f);
-    /* X luon di truoc: so quan X bang hoac hon O dung 1; van chua ket thuc (chua ai du 5, ban chua day) */
-    ok = ok && (nx == no || nx == no + 1) && nx + no < s.rows * s.cols && !saveHasFive(&s);
+    /* Kiem tra tinh hop le cua trang thai van co */
+    ok = ok && (nx == no || nx == no + 1) && saveHistoryMatches(&s, nx + no);
+    if (ok && !s.finished) {
+        /* Van chua xong: con gio cho ca 2 ben, chua day ban, chua ai du 5 */
+        ok = s.left[0] > 0 && s.left[1] > 0
+             && nx + no < s.rows * s.cols
+             && !saveHasWin(&s, 1, s.exactFive) && !saveHasWin(&s, -1, s.exactFive);
+        s.result = RES_NONE;
+        s.timeout = 0;
+    } else if (ok && s.finished) {
+        /* Van da xong: ket qua phai phu hop voi ban co (hoac het gio) */
+        if (s.timeout) {
+            ok = (s.result == RES_X_WIN || s.result == RES_O_WIN);
+        } else if (s.result == RES_X_WIN) {
+            ok = saveHasWin(&s, 1, s.exactFive);
+        } else if (s.result == RES_O_WIN) {
+            ok = saveHasWin(&s, -1, s.exactFive);
+        } else if (s.result == RES_DRAW) {
+            ok = (nx + no == s.rows * s.cols)
+                 && !saveHasWin(&s, 1, s.exactFive) && !saveHasWin(&s, -1, s.exactFive);
+        } else {
+            ok = 0;
+        }
+    }
     if (!ok) return SAVE_ERR_FORMAT;
     s.moves = nx + no;
     s.turn = nx == no ? 1 : -1;
