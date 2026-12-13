@@ -1,11 +1,16 @@
-/* ===================== PIXEL_DRAGON: rong do kieu pixel art =====================
- * Con rong duoc ve bang hinh vector chi tiet (vay, sung, canh co gan, mong vuot) o do phan
- * giai gap PD_SS lan, roi "pixel hoa": gom moi o PD_SS x PD_SS thanh 1 diem, an/hien theo
- * do phu, ep ve bang mau do / cam / kem han che va them vien toi 1 diem -> sprite pixel art.
+/* ===================== PIXEL_DRAGON: Hoa Long du ton kieu pixel art (sanh cho) =====================
+ * Con rong hung du (phong cach dark-fantasy 16-bit) duoc ve bang cac duong cong Bezier sinh hoc
+ * o do phan giai gap PD_SS lan roi "pixel hoa" ve bang mau 16 mau nui lua (den tim -> do huyet ->
+ * do ruc -> cam dung nham -> vang lua, sung xuong khoi) + vien toi 1 diem anh.
  * He toa do thiet ke (don vi): chu R tu x 40..150, chu O x 170..280, mep tren chu y = 182.
+ * Chu ky 4 giay: nam ngu (canh cup, dau gac len chu R) -> mo mat ruc -> ngoi day giang canh quy
+ * -> phun luong lua du doi qua chu CA -> nam ngu lai.
  */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0501
+#endif
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
 #endif
 #include <windows.h>
 #include <string.h>
@@ -15,12 +20,28 @@
 #include "pixel_dragon.h"
 
 #define PD_SS 4                       /* ve vector gap 4 lan moi diem pixel */
-#define PD_X0 (-330)                  /* bien thiet ke cua sprite (rong ve ben trai cho hoi lua dai) */
-#define PD_Y0 (-130)                  /* cao them cho lua boc len khong bi cat */
-#define PD_X1 360
-#define PD_Y1 320
+#define PD_X0 (-430)                  /* bien trai rong cho luong lua dai qua chu CA */
+#define PD_Y0 (-48)                   /* bien tren chua cho canh quy va sung cao */
+#define PD_X1 480                     /* bien phai cho canh doi va ngon lua duoi */
+#define PD_Y1 335
+#define PI_ 3.14159265358979
+
+/* Chuyen toa do thiet ke chuan tren khung 480x270 (R=242..277, O=282..317, top=54) sang don vi PD. */
+#define U_SCALE (240.0 / 76.0)
+static double toDX(double sx) { return 40.0 + (sx - 242.0) * U_SCALE; }
+static double toDY(double sy) { return 182.0 + (sy - 54.0) * U_SCALE; }
+#define SX(x) ((LONG)floor(toDX(x) + 0.5))
+#define SY(y) ((LONG)floor(toDY(y) + 0.5))
+#define LW_(w) ((int)floor((w) * U_SCALE + 0.5))
+
+static double lerp(double a, double b, double t) { return a + (b - a) * t; }
 
 static HDC dc;
+static const DragonPose *P;
+static int LAYER;
+#define DRAW_BODY (LAYER != DRAGON_HEAD)
+#define DRAW_HEAD (LAYER != DRAGON_BODY)
+#define DR_DARK RGB(20, 4, 10)
 
 static COLORREF mix(COLORREF a, COLORREF b, double t) {
     if (t < 0) t = 0;
@@ -30,20 +51,19 @@ static COLORREF mix(COLORREF a, COLORREF b, double t) {
                (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
 }
 
-static void fill(double x, double y, double w, double h, COLORREF c) {
-    RECT r = { (LONG)x, (LONG)y, (LONG)(x + w + 0.999), (LONG)(y + h + 0.999) };
+static void fillRectD(double x, double y, double w, double h, COLORREF c) {
+    RECT r = { (LONG)floor(x), (LONG)floor(y), (LONG)ceil(x + w), (LONG)ceil(y + h) };
     SetDCBrushColor(dc, c);
     FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
 }
 
-static HPEN pen(COLORREF c, int w) {
+static HPEN mkPen(COLORREF c, int w) {
     LOGBRUSH lb = { BS_SOLID, c, 0 };
-    return ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, w, &lb, 0, NULL);
+    return ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, w < 1 ? 1 : w, &lb, 0, NULL);
 }
 
-/* Ket thuc path dang mo: to + vien. lw = 0: khong vien. */
-static void finish(COLORREF fillC, COLORREF line, int lw, int doFill) {
-    HPEN p = lw > 0 ? pen(line, lw) : NULL;
+static void finish(COLORREF fillC, COLORREF lineC, int lw, int doFill) {
+    HPEN p = lw > 0 ? mkPen(lineC, lw) : NULL;
     HGDIOBJ op = SelectObject(dc, p ? (HGDIOBJ)p : GetStockObject(NULL_PEN));
     SetDCBrushColor(dc, fillC);
     HGDIOBJ ob = SelectObject(dc, doFill ? GetStockObject(DC_BRUSH) : GetStockObject(NULL_BRUSH));
@@ -55,64 +75,88 @@ static void finish(COLORREF fillC, COLORREF line, int lw, int doFill) {
     if (p) DeleteObject(p);
 }
 
-static void polyF(const POINT *p, int n, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); Polygon(dc, p, n); EndPath(dc);
-    finish(c, line, lw, 1);
+/* Duong bao Bezier bac 3: n = 1 + 3*k diem (luon hop le voi PolyBezierTo). */
+typedef struct { POINT pt[64]; int n; } BPath;
+
+static void bpStart(BPath *b, double sx, double sy) {
+    b->n = 1;
+    b->pt[0].x = SX(sx);
+    b->pt[0].y = SY(sy);
 }
 
-/* Hinh kin bang Bezier: p[0] diem dau, sau do tung bo 3 diem. */
-static void blob(const POINT *p, int n, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); CloseFigure(dc); EndPath(dc);
-    finish(c, line, lw, 1);
+static void bpCubic(BPath *b, double c1x, double c1y, double c2x, double c2y, double ex, double ey) {
+    if (b->n + 3 > 64) return;
+    b->pt[b->n].x = SX(c1x); b->pt[b->n].y = SY(c1y); b->n++;
+    b->pt[b->n].x = SX(c2x); b->pt[b->n].y = SY(c2y); b->n++;
+    b->pt[b->n].x = SX(ex);  b->pt[b->n].y = SY(ey);  b->n++;
 }
 
-static void blobPath(const POINT *p, int n) {
-    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); CloseFigure(dc); EndPath(dc);
+static void bpLine(BPath *b, double ex, double ey) {
+    if (b->n < 1 || b->n + 3 > 64) return;
+    double x0 = b->pt[b->n - 1].x, y0 = b->pt[b->n - 1].y;
+    double x1 = toDX(ex), y1 = toDY(ey);
+    b->pt[b->n].x = (LONG)floor(x0 + (x1 - x0) / 3.0 + 0.5);     b->pt[b->n].y = (LONG)floor(y0 + (y1 - y0) / 3.0 + 0.5);     b->n++;
+    b->pt[b->n].x = (LONG)floor(x0 + 2.0 * (x1 - x0) / 3.0 + 0.5); b->pt[b->n].y = (LONG)floor(y0 + 2.0 * (y1 - y0) / 3.0 + 0.5); b->n++;
+    b->pt[b->n].x = (LONG)floor(x1 + 0.5);                         b->pt[b->n].y = (LONG)floor(y1 + 0.5);                         b->n++;
 }
 
-/* To path dang mo bang dai mau doc tu c0 (y0) den c1 (y1). */
-static void seg(double x1, double y1, double x2, double y2, COLORREF c, int lw) {
-    BeginPath(dc); MoveToEx(dc, (int)x1, (int)y1, NULL); LineTo(dc, (int)x2, (int)y2); EndPath(dc);
-    finish(c, c, lw, 0);
+static void bpPath(const BPath *b, int close) {
+    BeginPath(dc);
+    MoveToEx(dc, b->pt[0].x, b->pt[0].y, NULL);
+    if (b->n > 1) PolyBezierTo(dc, b->pt + 1, (DWORD)(b->n - 1));
+    if (close) CloseFigure(dc);
+    EndPath(dc);
 }
 
-static void ell(double l, double t, double r, double b, COLORREF c, COLORREF line, int lw) {
-    BeginPath(dc); Ellipse(dc, (int)l, (int)t, (int)r, (int)b); EndPath(dc);
-    finish(c, line, lw, 1);
-}
-
-static void disc(double cx, double cy, double rad, COLORREF c) { ell(cx - rad, cy - rad, cx + rad, cy + rad, c, c, 0); }
-
-#define DR_DARK RGB(34, 6, 8)
-
-/* Net Bezier ho. */
-static void curveP(const POINT *p, int n, COLORREF c, int lw) {
-    BeginPath(dc); MoveToEx(dc, p[0].x, p[0].y, NULL); PolyBezierTo(dc, p + 1, (DWORD)(n - 1)); EndPath(dc);
-    finish(c, c, lw, 0);
-}
-
-/* To path dang mo bang 3 diem mau doc (sang tren - giua - toi duoi), roi vien toi. */
-static void shade3(const POINT *p, int n, COLORREF c0, COLORREF c1, COLORREF c2, int y0, int y1, int outline) {
-    blobPath(p, n);
+static void bpShade3(const BPath *b, COLORREF c0, COLORREF c1, COLORREF c2, double sy0, double sy1, double olW) {
+    double y0 = toDY(sy0), y1 = toDY(sy1);
+    if (y1 <= y0) y1 = y0 + 2.0;
+    bpPath(b, 1);
     SaveDC(dc);
     SelectClipPath(dc, RGN_AND);
-    for (double y = y0; y < y1; y += 1.0) {
-        double t = (y - y0) / (double)(y1 - y0);
-        fill(-80, y, 480, 1.6, t < 0.5 ? mix(c0, c1, t * 2) : mix(c1, c2, (t - 0.5) * 2));
+    for (double y = y0 - 6.0; y <= y1 + 6.0; y += 2.2) {
+        double t = (y - y0) / (y1 - y0);
+        COLORREF c = t < 0.5 ? mix(c0, c1, t * 2.0) : mix(c1, c2, (t - 0.5) * 2.0);
+        fillRectD(PD_X0 - 40, y, PD_X1 - PD_X0 + 80, 2.8, c);
     }
     RestoreDC(dc, -1);
-    if (outline > 0) { blobPath(p, n); finish(0, DR_DARK, outline, 0); }
+    if (olW > 0) { bpPath(b, 1); finish(0, DR_DARK, LW_(olW), 0); }
 }
 
-/* Van vay: cac hang vong cung nho so le, chi ve ben trong path. */
-static void scales(const POINT *p, int n, int x0, int y0, int x1, int y1, int step, COLORREF c) {
-    blobPath(p, n);
+static void bpFill(const BPath *b, COLORREF fillC, COLORREF olC, double olW) {
+    bpPath(b, 1);
+    finish(fillC, olC, olW > 0 ? LW_(olW) : 0, 1);
+}
+
+static void bpStroke(const BPath *b, COLORREF c, double w) {
+    bpPath(b, 0);
+    finish(0, c, LW_(w), 0);
+}
+
+static void strokeCubic(double x0, double y0, double c1x, double c1y, double c2x, double c2y, double x1, double y1, COLORREF c, double w) {
+    BPath b;
+    bpStart(&b, x0, y0);
+    bpCubic(&b, c1x, c1y, c2x, c2y, x1, y1);
+    bpStroke(&b, c, w);
+}
+
+static void ellS(double sx, double sy, double sw, double sh, COLORREF fillC, COLORREF olC, double olW) {
+    BeginPath(dc);
+    Ellipse(dc, SX(sx), SY(sy), SX(sx + sw), SY(sy + sh));
+    EndPath(dc);
+    finish(fillC, olC, olW > 0 ? LW_(olW) : 0, 1);
+}
+
+static void scaleTex(const BPath *clip, double sx0, double sy0, double sx1, double sy1, double stepS, COLORREF c) {
+    bpPath(clip, 1);
     SaveDC(dc);
     SelectClipPath(dc, RGN_AND);
-    HPEN pn = pen(c, 1);
+    int step = LW_(stepS);
+    if (step < 6) step = 6;
+    HPEN pn = mkPen(c, LW_(0.95));
     HGDIOBJ op = SelectObject(dc, pn);
     HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    int row = 0;
+    int x0 = SX(sx0), y0 = SY(sy0), x1 = SX(sx1), y1 = SY(sy1), row = 0;
     for (int y = y0; y < y1; y += step * 2 / 3, row++)
         for (int x = x0 + (row % 2) * step / 2; x < x1; x += step)
             Arc(dc, x - step / 2, y - step / 2, x + step / 2, y + step / 2, x + step / 2, y, x - step / 2, y);
@@ -122,350 +166,459 @@ static void scales(const POINT *p, int n, int x0, int y0, int x1, int y1, int st
     RestoreDC(dc, -1);
 }
 
-/* Mong vuot cong: goc (x, y), mui cong xuong-truoc, chieu dai len. */
-static void talon(int x, int y, int len, int dir) {
-    POINT c[] = { { x - 4, y }, { x - 4 + dir * 2, y + len / 2 }, { x + dir * (len / 3), y + len }, { x + dir * (len / 2), y + len + 2 },
-                  { x + dir * 2, y + len / 2 + 2 }, { x + 4, y + len / 3 }, { x + 4, y } };
-    shade3(c, 7, RGB(250, 244, 224), RGB(214, 200, 168), RGB(120, 96, 64), y, y + len + 3, 2);
-}
-
-/* Gai nhon: chan (x0,y0)-(x1,y1), dinh (tx,ty). */
-static void spike(int x0, int y0, int x1, int y1, int tx, int ty) {
-    POINT s[3] = { { x0, y0 }, { tx, ty }, { x1, y1 } };
-    polyF(s, 3, RGB(96, 14, 18), DR_DARK, 2);
-    seg(x0 + (tx - x0) / 3, y0 + (ty - y0) / 3, tx, ty, RGB(170, 50, 44), 1);
-}
-
-static const DragonPose *P;              /* tu the dang ve */
-static int LAYER;                        /* DRAGON_ALL / DRAGON_BODY / DRAGON_HEAD */
-#define DRAW_BODY (LAYER != DRAGON_HEAD)
-#define DRAW_HEAD (LAYER != DRAGON_BODY)
-#define PI_ 3.14159265358979
-
-/* Bien doi them (nhan trai) quanh diem (px, py): xoay deg do / co gian sx, sy. */
-static void xfRotate(double px, double py, double deg) {
-    double a = deg * PI_ / 180, c = cos(a), s = sin(a);
+static void xfRotateD(double px, double py, double deg) {
+    double a = deg * PI_ / 180.0, c = cos(a), s = sin(a);
     XFORM x = { (FLOAT)c, (FLOAT)s, (FLOAT)-s, (FLOAT)c, (FLOAT)(px - px * c + py * s), (FLOAT)(py - px * s - py * c) };
     ModifyWorldTransform(dc, &x, MWT_LEFTMULTIPLY);
 }
-static void xfScale(double px, double py, double sx, double sy) {
-    XFORM x = { (FLOAT)sx, 0, 0, (FLOAT)sy, (FLOAT)(px * (1 - sx)), (FLOAT)(py * (1 - sy)) };
+
+static void xfTranslateD(double dx, double dy) {
+    XFORM x = { 1, 0, 0, 1, (FLOAT)dx, (FLOAT)dy };
     ModifyWorldTransform(dc, &x, MWT_LEFTMULTIPLY);
 }
-#define HEAD_PIVOT_X 110                     /* goc co (xoay dau + co khi gac dau ngu) */
-#define HEAD_PIVOT_Y 150
-/* Luc ngu (rise = 0): dau nam NGANG tren mep tren chu (mep tren chu = y 182), cam ty len dinh chu R; co VAN DAI,
- * nam ruoi tu nguc ra toi gay (khong rut co); chu lo nguyen ben duoi. Ngoi day (rise = 1): tu the goc. */
-static double SLEEP_DX = -20.0, SLEEP_DY = 84.0, SLEEP_SCALE = 1.1;   /* dau: dich + phong */
-static double NECK_ROT = -72.0, NECK_SX = 1.0, NECK_SY = 1.18;        /* co: nam ruoi ra phia truoc, dai hon chut */
-static void headTransform(void) {
-    double k = 1 - P->rise;
-    XFORM t = { 1, 0, 0, 1, (FLOAT)(SLEEP_DX * k), (FLOAT)(SLEEP_DY * k) };
-    ModifyWorldTransform(dc, &t, MWT_LEFTMULTIPLY);
-    xfScale(52, 70, 1 + (SLEEP_SCALE - 1) * k, 1 + (SLEEP_SCALE - 1) * k);
+
+static void xfScaleD(double px, double py, double sc) {
+    XFORM x = { (FLOAT)sc, 0, 0, (FLOAT)sc, (FLOAT)(px * (1.0 - sc)), (FLOAT)(py * (1.0 - sc)) };
+    ModifyWorldTransform(dc, &x, MWT_LEFTMULTIPLY);
 }
-static void neckTransform(void) {
-    double k = 1 - P->rise;
-    xfRotate(HEAD_PIVOT_X, HEAD_PIVOT_Y, NECK_ROT * k);
-    xfScale(HEAD_PIVOT_X, HEAD_PIVOT_Y, 1 + (NECK_SX - 1) * k, 1 + (NECK_SY - 1) * k);
+
+/* Gai xuong cong sac uon nguoc ra sau (dung cho lung, co, duoi, ma, mui). */
+static void fierceSpine(double bx, double by, double len, double leanX, COLORREF cBase, COLORREF cTip) {
+    BPath b;
+    bpStart(&b, bx - 2.6, by + 1.4);
+    bpCubic(&b, bx - 0.5, by - len * 0.6, bx + leanX * 0.7, by - len * 0.92, bx + leanX, by - len);
+    bpCubic(&b, bx + leanX * 0.3 + 1.5, by - len * 0.42, bx + 2.4, by - 0.1, bx + 2.6, by + 1.5);
+    double y0 = len >= 0 ? by - len : by;
+    double y1 = len >= 0 ? by + 2.0 : by - len + 2.0;
+    bpShade3(&b, cTip, cBase, RGB(48, 8, 16), y0, y1, 1.15);
 }
-static void wingFold(double px, double py) { xfScale(px, py, 0.55 + 0.45 * P->wing, 0.22 + 0.78 * P->wing); }
+
+/* Mong vuot / rang nanh cong sac (goc toi -> mui nga sac). */
+static void fierceClaw(double x, double y, double len, double curveDir) {
+    BPath b;
+    bpStart(&b, x - 1.4, y);
+    bpCubic(&b, x - 1.3 + curveDir * 0.7, y + len * 0.58, x + curveDir * len * 0.35, y + len * 0.92, x + curveDir * len * 0.62, y + len);
+    bpCubic(&b, x + 1.0 + curveDir * len * 0.22, y + len * 0.58, x + 1.4, y + len * 0.22, x + 1.3, y);
+    bpShade3(&b, RGB(142, 98, 62), RGB(214, 174, 120), RGB(252, 240, 214), y, y + len, 1.05);
+}
+
+/* Sung quy lon uon chu S co ngan xuong. */
+static void demonHorn(double bx, double by, double mx, double my, double tx, double ty, double thick,
+                      COLORREF cBase, COLORREF cMid, COLORREF cTip) {
+    BPath b;
+    bpStart(&b, bx - thick * 0.5, by - thick * 0.5);
+    bpCubic(&b, mx - 2.0, my + 2.2, tx - 5.5, ty + 4.8, tx, ty);
+    bpCubic(&b, tx - 1.2, ty + 6.8, mx + 3.2, my + thick * 0.85, bx + thick * 0.65, by + thick * 0.65);
+    bpShade3(&b, cTip, cMid, cBase, (by < ty ? by : ty) - 2.0, (by > ty ? by : ty) + 2.0, 1.3);
+    bpPath(&b, 1);
+    SaveDC(dc);
+    SelectClipPath(dc, RGN_AND);
+    HPEN rp = mkPen(RGB(68, 40, 28), LW_(1.0));
+    HGDIOBJ op = SelectObject(dc, rp);
+    for (int i = 1; i <= 4; i++) {
+        double t = i / 5.5, rx = bx + (tx - bx) * t, ry = by + (ty - by) * t;
+        MoveToEx(dc, SX(rx - 3.0), SY(ry - 3.0), NULL);
+        LineTo(dc, SX(rx + 3.0), SY(ry + 3.0));
+    }
+    SelectObject(dc, op);
+    DeleteObject(rp);
+    RestoreDC(dc, -1);
+}
+
+/* Canh doi nui lua huu co: mep mang uon vom lom, xuong cong, gan dung nham phat sang, vuot ngon canh. */
+static void fierceBatWing(double shX, double shY, double elX, double elY, double wrX, double wrY,
+                          const double tipX[], const double tipY[], int nTips, double rootX, double rootY,
+                          COLORREF memHi, COLORREF memMid, COLORREF memLo, COLORREF boneC, COLORREF boneHi,
+                          int farWing, double openAmt) {
+    BPath mem;
+    bpStart(&mem, shX, shY);
+    bpCubic(&mem, (shX + elX) * 0.5 - 2.2, (shY + elY) * 0.5 - 3.0,
+                  (elX + wrX) * 0.5 - 2.2, (elY + wrY) * 0.5 - 3.0, wrX, wrY);
+    bpCubic(&mem, (wrX + tipX[0]) * 0.5, (wrY + tipY[0]) * 0.5 - 5.0 * (0.3 + 0.7 * openAmt),
+                  tipX[0] - 4.0, tipY[0] - 2.2 * (0.3 + 0.7 * openAmt), tipX[0], tipY[0]);
+    for (int i = 0; i < nTips - 1; i++) {
+        double ax = tipX[i], ay = tipY[i], bx = tipX[i + 1], by = tipY[i + 1];
+        double mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+        double pull = 0.22 + 0.12 * openAmt;
+        double px = mx + (wrX - mx) * pull, py = my + (wrY - my) * pull - 1.5;
+        bpCubic(&mem, (ax + px) * 0.5, (ay + py) * 0.5, (bx + px) * 0.5, (by + py) * 0.5, bx, by);
+    }
+    double lx = tipX[nTips - 1], ly = tipY[nTips - 1];
+    bpCubic(&mem, (lx + rootX) * 0.5, (ly + rootY) * 0.5 - 5.0 * openAmt, rootX + 4.0, rootY - 2.5, rootX, rootY);
+    bpLine(&mem, shX, shY);
+    double minY = wrY < tipY[0] ? wrY : tipY[0], maxY = rootY > ly ? rootY : ly;
+    bpShade3(&mem, memHi, memMid, memLo, minY, maxY, 1.5);
+
+    if (!farWing && openAmt > 0.25) {                /* gan dung nham phat sang ben trong mang canh */
+        bpPath(&mem, 1);
+        SaveDC(dc);
+        SelectClipPath(dc, RGN_AND);
+        for (int i = 0; i < nTips - 1; i++) {
+            double mx = (tipX[i] + tipX[i + 1]) * 0.5, my = (tipY[i] + tipY[i + 1]) * 0.5;
+            strokeCubic(wrX + 3.5, wrY + 3.5, (wrX + mx) * 0.55, (wrY + my) * 0.55 + 2.0, mx - 3.5, my - 2.0, mx, my,
+                        mix(RGB(140, 30, 26), RGB(255, 130, 44), openAmt), 1.4);
+            strokeCubic(wrX + 1.8, wrY + 1.8, (wrX + mx) * 0.52, (wrY + my) * 0.52 + 3.8, mx - 2.0, my - 3.0, mx, my,
+                        RGB(52, 8, 18), 1.0);
+        }
+        RestoreDC(dc, -1);
+    }
+
+    for (int i = 0; i < nTips; i++) {                /* xuong ngon canh uon cong */
+        double tx = tipX[i], ty = tipY[i];
+        double cx1 = wrX + (tx - wrX) * 0.44, cy1 = wrY + (ty - wrY) * 0.34 - (i == 0 ? 4.4 : 2.4) * (0.35 + 0.65 * openAmt);
+        strokeCubic(wrX, wrY, cx1, cy1, tx - (tx - wrX) * 0.22, ty - (i < 2 ? 2.5 : 1.0) * openAmt, tx, ty,
+                    boneC, farWing ? 2.0 : 2.5);
+    }
+    /* xuong canh tay */
+    strokeCubic(shX, shY, (shX + elX) * 0.5 - 2.5, (shY + elY) * 0.5 - 2.5,
+                (elX + wrX) * 0.5 - 2.5, (elY + wrY) * 0.5 - 2.5, wrX, wrY, boneC, farWing ? 2.7 : 3.9);
+    if (!farWing)
+        strokeCubic(shX, shY - 1.0, (shX + elX) * 0.5 - 2.5, (shY + elY) * 0.5 - 3.5,
+                    (elX + wrX) * 0.5 - 2.5, (elY + wrY) * 0.5 - 3.5, wrX, wrY - 1.0, boneHi, 1.3);
+
+    if (!farWing) {
+        double clawY = lerp(wrY - 2.5, wrY - 7.2, openAmt);
+        double clawL = lerp(4.6, 8.0, openAmt);
+        fierceClaw(wrX - 0.5, clawY, clawL, -0.68);
+        if (openAmt > 0.35)
+            fierceSpine(elX - 1.5, elY - 1.0, 5.0 * openAmt, -3.0 * openAmt, RGB(96, 12, 24), RGB(204, 162, 108));
+    } else if (openAmt > 0.3) {
+        fierceClaw(wrX, wrY - 5.0, 5.6 * openAmt, -0.6);
+    }
+}
 
 static void dragonVector(int bladeY) {
     SaveDC(dc);
-    const COLORREF hiR = RGB(236, 92, 70), midR = RGB(176, 30, 30), loR = RGB(84, 10, 14);
+    const COLORREF hiR = RGB(218, 52, 34), midR = RGB(148, 20, 28), loR = RGB(52, 8, 18);
+    const COLORREF bHi = RGB(206, 162, 108), bMid = RGB(142, 96, 60), bLo = RGB(82, 48, 34);
+    double w = P->wing, r = P->rise, fi = P->fire, fl = P->flick;
+    /* chuyen bladeY (don vi PD) ve toa do khung 480x270 de mong vuot luon bam dung luoi kiem */
+    double bSY = 54.0 + (bladeY - 182.0) / U_SCALE;
 
-    /* ---- canh xa (sau than, toi hon) ---- */
     if (DRAW_BODY) {
-    SaveDC(dc);
-    wingFold(150, 112);                            /* canh cup lai khi ngu */
-    POINT farWing[] = { { 150, 112 },
-                        { 164, 84 }, { 180, 58 }, { 196, 40 },
-                        { 196, 40 }, { 194, 18 }, { 200, -4 },
-                        { 210, 14 }, { 222, 4 }, { 236, -18 },
-                        { 232, 20 }, { 224, 60 }, { 196, 110 } };
-    shade3(farWing, 13, RGB(120, 26, 30), RGB(80, 12, 18), RGB(50, 6, 10), -18, 112, 3);
-    seg(150, 112, 196, 40, RGB(110, 22, 24), 6);
-    seg(196, 40, 200, -4, RGB(110, 22, 24), 3);
-    seg(196, 40, 236, -18, RGB(110, 22, 24), 3);
-    RestoreDC(dc, -1);
+        /* ---------- 1. CANH XA (sau than) ---------- */
+        double fTipX[3] = { lerp(304, 306, w), lerp(316, 320, w), lerp(312, 316, w) };
+        double fTipY[3] = { lerp(33, 4, w),    lerp(40, 15, w),   lerp(46, 29, w) };
+        fierceBatWing(lerp(275, 272, w), lerp(44, 42, w), lerp(282, 264, w), lerp(37, 24, w),
+                      lerp(292, 276, w), lerp(34, 8, w), fTipX, fTipY, 3, 294, lerp(47, 42, w),
+                      mix(RGB(96, 14, 24), RGB(174, 42, 32), w), mix(RGB(56, 8, 18), RGB(88, 12, 22), w),
+                      RGB(42, 6, 14), RGB(64, 10, 20), RGB(148, 24, 30), 1, w);
 
-    /* ---- duoi cuon xuong canh phai chu O ---- */
-    POINT tail[] = { { 254, 138 },
-                     { 300, 134 }, { 336, 168 }, { 332, 212 },
-                     { 328, 250 }, { 312, 272 }, { 296, 286 },
-                     { 292, 282 }, { 290, 280 }, { 290, 278 },
-                     { 304, 262 }, { 314, 240 }, { 312, 212 },
-                     { 310, 182 }, { 290, 166 }, { 256, 172 } };
-    shade3(tail, 16, hiR, midR, loR, 134, 288, 3);
-    scales(tail, 16, 250, 138, 340, 290, 9, RGB(130, 22, 24));
-    POINT tailBelly[] = { { 292, 166 }, { 306, 178 }, { 314, 196 }, { 314, 214 },
-                          { 314, 238 }, { 306, 258 }, { 292, 278 },
-                          { 302, 258 }, { 308, 238 }, { 308, 214 },
-                          { 306, 194 }, { 300, 178 }, { 292, 166 } };
-    shade3(tailBelly, 13, RGB(238, 190, 120), RGB(200, 140, 80), RGB(150, 96, 52), 166, 280, 0);
-    spike(300, 140, 312, 146, 316, 126);
-    spike(322, 166, 330, 178, 344, 160);
-    spike(332, 204, 332, 218, 350, 206);
-    spike(326, 238, 320, 252, 342, 252);
-    POINT spade[] = { { 280, 274 }, { 300, 268 }, { 318, 278 }, { 300, 284 }, { 296, 312 }, { 290, 286 } };
-    polyF(spade, 6, RGB(120, 16, 20), DR_DARK, 3);
+        /* ---------- 2. DUOI GAI QUAN QUANH CHU "O" + NGON LUA DUOI ---------- */
+        BPath tail;
+        bpStart(&tail, 301, 47);
+        bpCubic(&tail, 321, 46, 335, 58, 334, 75);
+        bpCubic(&tail, 333, 86, 330, 93, 338, 95);
+        bpCubic(&tail, 344, 96, 350, 90, 347, 85);
+        bpCubic(&tail, 344, 88, 339, 90, 335, 88);
+        bpCubic(&tail, 325, 83, 326, 72, 322, 62);
+        bpCubic(&tail, 318, 56, 310, 56, 298, 56);
+        bpShade3(&tail, hiR, midR, loR, 46, 97, 1.5);
+        scaleTex(&tail, 304, 47, 344, 95, 5.2, RGB(68, 10, 20));
+        fierceSpine(322, 51, 6.2, 4.5, RGB(112, 16, 24), RGB(204, 162, 108));
+        fierceSpine(332, 62, 6.5, 5.5, RGB(112, 16, 24), RGB(204, 162, 108));
+        fierceSpine(334, 75, 6.0, 5.8, RGB(112, 16, 24), RGB(204, 162, 108));
+        fierceSpine(331, 87, 5.0, 4.5, RGB(112, 16, 24), RGB(204, 162, 108));
 
-    /* ---- canh gan: canh doi lon dang len, mang chuyen sang o mep (nguoc sang) ---- */
-    SaveDC(dc);
-    wingFold(168, 118);
-    POINT wing[] = { { 168, 118 },
-                     { 186, 96 }, { 202, 82 }, { 214, 68 },
-                     { 222, 54 }, { 230, 40 }, { 236, 24 },
-                     { 246, 8 }, { 254, -8 }, { 264, -22 },
-                     { 278, -2 }, { 298, -2 }, { 318, -2 },
-                     { 318, 20 }, { 330, 32 }, { 344, 44 },
-                     { 332, 66 }, { 330, 86 }, { 336, 106 },
-                     { 306, 110 }, { 282, 120 }, { 262, 136 },
-                     { 236, 132 }, { 200, 126 }, { 168, 118 } };
-    shade3(wing, 25, RGB(236, 110, 70), RGB(170, 36, 34), RGB(96, 12, 18), -22, 136, 3);
-    COLORREF vein = RGB(120, 20, 22);
-    POINT v1[] = { { 236, 24 }, { 250, 52 }, { 276, 82 }, { 310, 104 } }; curveP(v1, 4, vein, 1);
-    POINT v2[] = { { 236, 24 }, { 266, 30 }, { 298, 40 }, { 330, 70 } }; curveP(v2, 4, vein, 1);
-    POINT v3[] = { { 236, 24 }, { 258, 12 }, { 286, 8 }, { 312, 10 } }; curveP(v3, 4, vein, 1);
-    POINT v4[] = { { 214, 68 }, { 236, 90 }, { 256, 108 }, { 270, 126 } }; curveP(v4, 4, vein, 1);
-    COLORREF boneC = RGB(132, 26, 26), boneH = RGB(214, 84, 66);
-    seg(168, 118, 214, 68, boneC, 10); seg(168, 116, 212, 66, boneH, 2);      /* canh tay */
-    seg(214, 68, 236, 24, boneC, 8);   seg(213, 66, 234, 23, boneH, 2);
-    seg(236, 24, 264, -22, boneC, 5);  seg(236, 24, 318, -2, boneC, 5);        /* ngon canh */
-    seg(236, 24, 344, 44, boneC, 4);   seg(236, 24, 336, 106, boneC, 4);
-    ell(229, 17, 243, 31, RGB(156, 34, 32), DR_DARK, 2);                        /* khop co tay */
-    POINT thumb[] = { { 234, 18 }, { 228, 6 }, { 224, -2 }, { 230, -8 }, { 234, 0 }, { 238, 8 }, { 240, 18 } };
-    shade3(thumb, 7, RGB(250, 240, 214), RGB(206, 190, 156), RGB(120, 96, 64), -8, 18, 2);
-    RestoreDC(dc, -1);
+        BPath sp;
+        bpStart(&sp, 342, 87);
+        bpCubic(&sp, 343, 79, 349, 77, 355, 82);
+        bpCubic(&sp, 350, 89, 346, 93, 341, 90);
+        bpShade3(&sp, RGB(184, 34, 30), RGB(96, 12, 22), DR_DARK, 77, 93, 1.3);
 
-    /* ---- dui sau (sau than) ---- */
-    POINT thigh[] = { { 214, 132 }, { 240, 114 }, { 278, 130 }, { 270, 164 },
-                      { 266, 180 }, { 252, 188 }, { 236, 186 },
-                      { 218, 184 }, { 206, 166 }, { 214, 132 } };
-    shade3(thigh, 10, hiR, midR, loR, 114, 188, 3);
-    POINT muscle[] = { { 228, 132 }, { 246, 124 }, { 266, 136 }, { 262, 158 } };
-    curveP(muscle, 4, RGB(238, 110, 84), 2);
+        double tf = 0.25 + 0.75 * (fi > r * 0.6 ? fi : r * 0.6);
+        double sw = sin(fl * 0.9) * 1.4 * tf;
+        if (tf > 0.35) {
+            BPath f1;
+            bpStart(&f1, 349, 82);
+            bpCubic(&f1, 352, 82 - 12 * tf, 360 + sw, 82 - 13 * tf, 361 + sw * 0.5, 80);
+            bpCubic(&f1, 359, 88, 351, 89, 349, 84);
+            bpShade3(&f1, RGB(255, 206, 64), RGB(246, 96, 32), RGB(180, 24, 24), 69, 89, 0.5);
+            ellS(352, 78 + (1 - tf) * 3, 4.5 * tf, 5.8 * tf, RGB(255, 246, 194), RGB(255, 246, 194), 0);
+        } else {
+            ellS(350.5, 79.0 + sin(fl * 0.5) * 0.4, 3.8, 3.8, RGB(246, 118, 42), RGB(246, 118, 42), 0);
+        }
 
-    /* ---- than: gu lung, bung vay kem ---- */
-    POINT body[] = { { 118, 182 },
-                     { 98, 166 }, { 100, 132 }, { 124, 114 },
-                     { 150, 96 }, { 204, 90 }, { 236, 104 },
-                     { 262, 116 }, { 276, 140 }, { 270, 170 },
-                     { 262, 184 }, { 240, 186 }, { 210, 186 },
-                     { 170, 188 }, { 140, 188 }, { 118, 182 } };
-    shade3(body, 16, hiR, midR, loR, 90, 188, 3);
-    scales(body, 16, 100, 96, 280, 172, 11, RGB(140, 24, 26));
-    POINT belly[] = { { 112, 170 }, { 150, 164 }, { 214, 166 }, { 258, 172 },
-                      { 254, 182 }, { 214, 188 }, { 150, 190 }, { 116, 184 }, { 112, 178 }, { 112, 170 } };
-    shade3(belly, 10, RGB(244, 206, 140), RGB(214, 158, 92), RGB(150, 96, 52), 164, 190, 2);
-    for (int x = 124; x < 254; x += 12) seg(x, 168, x - 3, 186, RGB(170, 110, 58), 1);
-    POINT rim[] = { { 108, 128 }, { 140, 100 }, { 200, 90 }, { 254, 112 } };
-    curveP(rim, 4, RGB(255, 150, 120), 2);
-    static const int bs[][3] = { { 120, 112, 12 }, { 140, 100, 14 }, { 162, 93, 16 }, { 186, 90, 16 }, { 208, 92, 15 }, { 230, 100, 13 }, { 250, 110, 11 }, { 266, 124, 9 } };
-    for (int i = 0; i < 8; i++)                    /* gai lung */
-        spike(bs[i][0] - 7, bs[i][1] + 4, bs[i][0] + 7, bs[i][1] + 5, bs[i][0] + 4, bs[i][1] - bs[i][2]);
-    /* ban chan sau + mong bam dau chu O */
-    POINT foot[] = { { 236, 176 }, { 250, 172 }, { 262, 176 }, { 264, 186 }, { 250, 188 }, { 234, 188 } };
-    polyF(foot, 6, RGB(150, 24, 26), DR_DARK, 2);
-    talon(236, 184, 14, -1); talon(248, 186, 15, -1); talon(260, 184, 13, 1);
+        /* ---------- 3. CANH GAN (canh doi quy ruc lua, cup gon khi ngu / giang rong khi gam) ---------- */
+        double nTipX[4] = { lerp(322, 356, w), lerp(331, 374, w), lerp(318, 368, w), lerp(298, 342, w) };
+        double nTipY[4] = { lerp(33, 6, w),    lerp(44, 24, w),   lerp(51, 45, w),   lerp(51, 56, w) };
+        fierceBatWing(lerp(278, 282, w), lerp(44, 43, w), lerp(290, 300, w), lerp(31, 24, w),
+                      lerp(304, 318, w), lerp(29, 9, w), nTipX, nTipY, 4, lerp(285, 300, w), lerp(50, 49, w),
+                      mix(RGB(186, 42, 32), RGB(242, 108, 44), w), mix(RGB(106, 16, 26), RGB(164, 28, 30), w),
+                      mix(loR, RGB(68, 10, 20), w), RGB(92, 12, 22), RGB(224, 68, 40), 0, w);
 
-    }                                              /* het nhom than (phan 1) */
-    /* ---- co cong chu S, vay bung kem phia truoc ---- */
-    if (DRAW_HEAD) {                             /* co luon ve (khong rut co khi ngu) */
-    SaveDC(dc);
-    neckTransform();
-    POINT neck[] = { { 104, 158 },
-                     { 84, 132 }, { 70, 106 }, { 66, 84 },
-                     { 72, 72 }, { 82, 66 }, { 92, 64 },
-                     { 98, 88 }, { 116, 104 }, { 146, 104 },
-                     { 132, 120 }, { 118, 140 }, { 104, 158 } };
-    shade3(neck, 13, hiR, midR, loR, 64, 158, 3);
-    scales(neck, 13, 64, 64, 150, 160, 9, RGB(140, 24, 26));
-    POINT throat[] = { { 102, 156 }, { 86, 134 }, { 74, 110 }, { 70, 86 },
-                       { 78, 88 }, { 82, 108 }, { 94, 128 },
-                       { 104, 144 }, { 110, 150 }, { 102, 156 } };
-    shade3(throat, 10, RGB(244, 206, 140), RGB(214, 158, 92), RGB(160, 104, 58), 86, 156, 2);
-    for (int i = 0; i < 7; i++) {                  /* van ngang tren vay co */
-        double t = i / 7.0;
-        int x = (int)(72 + t * 28), y = (int)(92 + t * 58);
-        seg(x - 3, y, x + 8, y - 3, RGB(170, 110, 58), 1);
-    }
-    POINT nrim[] = { { 92, 70 }, { 96, 90 }, { 112, 102 }, { 140, 104 } };
-    curveP(nrim, 4, RGB(255, 150, 120), 2);
-    for (int i = 0; i < 4; i++) {                  /* gai sau gay */
-        int x = 90 + i * 14, y = 70 + i * 10;
-        spike(x - 2, y + 6, x + 8, y + 10, x + 12, y - 6);
-    }
-    RestoreDC(dc, -1);
-    }
+        /* ---------- 4. THAN CO BAP + BUNG PHAT SANG DUNG NHAM + GAI LUNG ---------- */
+        BPath body;
+        bpStart(&body, 252, 53);
+        bpCubic(&body, 250, 39, 263, 33, 276, 36);
+        bpCubic(&body, 284, 38, 293, 35, 306, 39);
+        bpCubic(&body, 315, 43, 316, 52, 308, 56);
+        bpCubic(&body, 294, 59, 270, 59, 252, 53);
+        bpShade3(&body, hiR, midR, loR, 33, 59, 1.6);
+        scaleTex(&body, 254, 34, 314, 57, 5.2, RGB(62, 8, 18));
 
-    /* ---- 2 chan truoc vuon xuong quap lay luoi kiem (bladeY: tam luoi kiem) ---- */
-    if (DRAW_BODY)
-    for (int leg = 0; leg < 2; leg++) {
-        int dx = leg == 0 ? -26 : 0;               /* chan xa (toi hon) ve truoc, chan gan sau */
-        COLORREF h0 = leg == 0 ? RGB(170, 36, 32) : hiR, h1 = leg == 0 ? RGB(110, 16, 20) : midR, h2 = leg == 0 ? RGB(60, 8, 12) : loR;
-        POINT upper[] = { { 112 + dx, 136 }, { 130 + dx, 126 }, { 152 + dx, 132 }, { 154 + dx, 152 },
-                          { 154 + dx, 166 }, { 146 + dx, 176 }, { 136 + dx, 178 },
-                          { 126 + dx, 172 }, { 114 + dx, 158 }, { 112 + dx, 136 } };
-        shade3(upper, 10, h0, h1, h2, 126, 178, 3);              /* bap tay */
-        int wy = bladeY - 14;                                       /* co tay ngay tren luoi kiem */
-        POINT fore[] = { { 134 + dx, 166 }, { 150 + dx, 168 }, { 150 + dx, (166 + wy) / 2 }, { 146 + dx, wy },
-                         { 142 + dx, wy + 6 }, { 128 + dx, wy + 6 }, { 124 + dx, wy },
-                         { 124 + dx, (166 + wy) / 2 }, { 128 + dx, 172 }, { 134 + dx, 166 } };
-        shade3(fore, 10, h0, h1, h2, 166, wy + 6, 3);            /* cang tay dai xuong toi kiem */
-        /* ngon + mong quap vong qua luoi kiem */
-        for (int t = 0; t < 3; t++) {
-            int tx = 124 + dx + t * 9;
-            POINT toe[] = { { tx, wy + 2 }, { tx + 8, wy + 2 }, { tx + 9, bladeY - 4 }, { tx + 1, bladeY - 4 } };
-            polyF(toe, 4, h1, DR_DARK, 2);
-            talon(tx + 4, bladeY - 5, 16, t == 2 ? 1 : -1);
+        double glowT = fi > r * 0.5 ? fi : r * 0.5;
+        BPath belly;
+        bpStart(&belly, 256, 51);
+        bpCubic(&belly, 270, 49, 291, 49, 304, 54);
+        bpCubic(&belly, 296, 59, 271, 59, 256, 54);
+        bpShade3(&belly, mix(bHi, RGB(236, 174, 102), glowT), bMid, bLo, 49, 59, 1.1);
+        COLORREF seamC = mix(RGB(88, 50, 32), RGB(236, 86, 34), glowT);
+        for (double bx = 263.0; bx <= 296.0; bx += 6.0)
+            strokeCubic(bx, 50, bx - 1.5, 54, bx - 1.0, 56, bx + 0.5, 58, seamC, 1.0);
+        strokeCubic(257, 40, 266, 34, 276, 36, 286, 37, RGB(244, 110, 54), 1.3);
+
+        fierceSpine(266, 36, 6.8, 3.0, RGB(112, 16, 24), RGB(214, 172, 118));
+        fierceSpine(275, 36, 7.6, 3.5, RGB(112, 16, 24), RGB(214, 172, 118));
+        fierceSpine(285, 37, 7.0, 3.6, RGB(112, 16, 24), RGB(214, 172, 118));
+        fierceSpine(295, 37, 6.6, 3.8, RGB(112, 16, 24), RGB(214, 172, 118));
+        fierceSpine(305, 40, 5.6, 4.0, RGB(112, 16, 24), RGB(214, 172, 118));
+
+        /* dui sau + mong bam dinh chu O */
+        BPath thigh;
+        bpStart(&thigh, 288, 47);
+        bpCubic(&thigh, 294, 39, 309, 39, 313, 49);
+        bpCubic(&thigh, 314, 55, 305, 58, 295, 56);
+        bpCubic(&thigh, 289, 54, 287, 51, 288, 47);
+        bpShade3(&thigh, hiR, midR, loR, 39, 58, 1.4);
+        fierceClaw(295, 55, 5.8, -0.6);
+        fierceClaw(301, 56, 6.4, -0.35);
+        fierceClaw(307, 55, 5.8, 0.45);
+
+        /* ---------- 5. HAI TAY TRUOC CO BAP GAP KHUY + MONG VUOT QUAP LUOI KIEM ---------- */
+        for (int leg = 0; leg < 2; leg++) {
+            double dx = leg == 0 ? -9.5 : 0.0;
+            COLORREF lHi = leg == 0 ? RGB(142, 22, 28) : hiR;
+            COLORREF lMid = leg == 0 ? RGB(88, 12, 22) : midR;
+            COLORREF lLo = leg == 0 ? RGB(44, 6, 16) : loR;
+            double wy = bSY - 3.0;
+            BPath arm;
+            bpStart(&arm, 257 + dx, 44);
+            bpCubic(&arm, 266 + dx, 41, 274 + dx, 48, 273 + dx, 57);
+            bpCubic(&arm, 272 + dx, (57 + wy) * 0.5, 269 + dx, wy - 5, 268 + dx, wy);
+            bpCubic(&arm, 264 + dx, wy + 2, 259 + dx, wy + 1, 257 + dx, wy - 1);
+            bpCubic(&arm, 258 + dx, (57 + wy) * 0.5, 262 + dx, 62, 262 + dx, 57);
+            bpCubic(&arm, 259 + dx, 53, 254 + dx, 49, 257 + dx, 44);
+            bpShade3(&arm, lHi, lMid, lLo, 41, wy + 2, 1.4);
+            if (leg == 1) {
+                strokeCubic(269, 52, 272, 57, 270, 63, 267, wy - 5, RGB(236, 94, 52), 1.2);
+                fierceSpine(272, 57, 4.5, 3.8, RGB(96, 12, 24), RGB(204, 162, 108));
+            }
+            ellS(256.5 + dx, wy - 3.5, 11.5, 5.8, lMid, DR_DARK, 1.2);
+            fierceClaw(258.5 + dx, bSY - 3.0, 7.0, -0.55);
+            fierceClaw(262.8 + dx, bSY - 2.2, 7.6, -0.2);
+            fierceClaw(267.0 + dx, bSY - 3.0, 7.0, 0.5);
         }
     }
-    if (DRAW_BODY) {
-    POINT armHi[] = { { 118, 134 }, { 130, 128 }, { 146, 130 }, { 152, 142 } };
-    curveP(armHi, 4, RGB(250, 140, 110), 2);
-    }
+
     if (!DRAW_HEAD) { RestoreDC(dc, -1); return; }
 
+    /* ================= LOP DAU + CO + LUONG LUA (ve sau chu R -> nam han len chu khi ngu) ================= */
+
+    /* ---------- A. CO CONG CHU S (noi suy muot tu nam thap khi ngu -> vuon cao khi ngoi day) ---------- */
+    {
+        BPath neck;
+        bpStart(&neck, lerp(270, 258, r), 53);
+        bpCubic(&neck, lerp(265, 244, r), lerp(41, 47, r), lerp(255, 236, r), lerp(39, 35, r), lerp(249, 242, r), lerp(45, 23, r));
+        bpCubic(&neck, lerp(249, 244, r), lerp(44, 17, r), lerp(253, 251, r), lerp(43, 16, r), lerp(258, 255, r), lerp(45, 20, r));
+        bpCubic(&neck, lerp(261, 255, r), lerp(47, 29, r), lerp(267, 261, r), lerp(49, 36, r), lerp(272, 272, r), lerp(50, 41, r));
+        bpCubic(&neck, lerp(271, 270, r), lerp(55, 49, r), lerp(268, 265, r), lerp(57, 53, r), lerp(270, 258, r), 53);
+        bpShade3(&neck, hiR, midR, loR, lerp(39, 14, r), 57, 1.5);
+        scaleTex(&neck, 236, lerp(39, 16, r), 272, 56, 4.8, RGB(60, 8, 18));
+
+        BPath thr;
+        bpStart(&thr, lerp(250, 255, r), lerp(51, 52, r));
+        bpCubic(&thr, lerp(256, 244, r), lerp(51, 46, r), lerp(262, 237, r), lerp(51, 35, r), lerp(266, 241, r), lerp(52, 24, r));
+        bpCubic(&thr, lerp(267, 246, r), lerp(53, 25, r), lerp(266, 246, r), lerp(55, 35, r), lerp(264, 251, r), lerp(56, 43, r));
+        bpCubic(&thr, lerp(260, 255, r), lerp(57, 48, r), lerp(254, 260, r), lerp(57, 51, r), lerp(250, 255, r), lerp(51, 52, r));
+        bpShade3(&thr, mix(bHi, RGB(255, 174, 72), fi), mix(bMid, RGB(198, 114, 58), fi), bLo, lerp(51, 24, r), 57, 1.0);
+        if (r > 0.35) {
+            COLORREF tgC = mix(RGB(96, 56, 36), RGB(255, 134, 42), fi);
+            for (int i = 0; i < 6; i++) {
+                double t = i / 5.5, tx = 239 + t * 14, ty = 28 + t * 21;
+                strokeCubic(tx, ty, tx + 2, ty - 1.5, tx + 4, ty - 1.5, tx + 5, ty - 0.5, tgC, 1.0);
+            }
+            fierceSpine(lerp(260, 256, r), lerp(41, 21, r), lerp(5.5, 6.2, r), lerp(3.8, 5.8, r), RGB(112, 16, 24), RGB(214, 172, 118));
+            fierceSpine(lerp(262, 259, r), lerp(43, 29, r), 6.2 * r, 5.8 * r, RGB(112, 16, 24), RGB(214, 172, 118));
+            fierceSpine(lerp(265, 264, r), lerp(45, 36, r), 5.8 * r, 5.0 * r, RGB(112, 16, 24), RGB(214, 172, 118));
+        } else {
+            fierceSpine(260, 41, 5.5, 3.8, RGB(112, 16, 24), RGB(214, 172, 118));
+        }
+    }
+
+    /* ---------- B. DAU RONG HUNG DU + SUNG QUY + HAM + MAT RUC + LUONG LUA ---------- */
     SaveDC(dc);
-    headTransform();
-    /* ---- sung (sau dau) ---- */
-    POINT horn2[] = { { 78, 46 }, { 92, 28 }, { 108, 14 }, { 126, 2 }, { 114, 20 }, { 100, 36 }, { 88, 54 } };
-    shade3(horn2, 7, RGB(214, 200, 168), RGB(160, 136, 100), RGB(96, 76, 52), 2, 54, 2);
-    POINT horn[] = { { 84, 52 }, { 104, 32 }, { 130, 12 }, { 158, -6 }, { 140, 20 }, { 116, 42 }, { 98, 60 } };
-    shade3(horn, 7, RGB(252, 246, 226), RGB(214, 196, 158), RGB(112, 88, 58), -6, 60, 2);
-    for (int i = 1; i < 5; i++) {                  /* vong go tren sung */
-        double t = i / 5.0;
-        int x = (int)(92 + t * 60), y = (int)(54 - t * 56);
-        seg(x - 4, y - 6, x + 3, y + 5, RGB(150, 126, 90), 1);
-    }
+    /* khi ngu (r=0), ca dau ha xuong (+3.0, +29.0) nam gac ngang tren mep tren chu R */
+    xfTranslateD(3.0 * U_SCALE * (1.0 - r), 29.0 * U_SCALE * (1.0 - r));
 
-    /* ---- ham duoi (ha xuong, dang gam) ---- */
-    SaveDC(dc);
-    xfRotate(84, 86, 20.0 * (1 - P->jaw));          /* ngam mieng: ham duoi xoay len sat so */
-    POINT jaw[] = { { 84, 82 },
-                    { 62, 88 }, { 36, 96 }, { 14, 102 },
-                    { 6, 104 }, { 8, 110 }, { 16, 110 },
-                    { 40, 106 }, { 62, 100 }, { 84, 90 } };
-    shade3(jaw, 10, RGB(206, 48, 40), RGB(150, 24, 26), RGB(80, 10, 14), 82, 110, 3);
-    RestoreDC(dc, -1);
-    if (P->jaw > 0.15) {                             /* mieng mo: long mieng, luoi, rang */
-    POINT mouth[] = { { 76, 74 }, { 50, 74 }, { 26, 74 }, { 8, 72 },
-                      { 10, 86 }, { 12, 98 }, { 16, 100 },
-                      { 40, 94 }, { 62, 88 }, { 80, 82 } };
-    blob(mouth, 10, RGB(64, 6, 10), RGB(64, 6, 10), 0);
-    POINT tongue[] = { { 70, 84 }, { 50, 88 }, { 30, 90 }, { 18, 92 }, { 30, 94 }, { 50, 92 }, { 70, 86 } };
-    blob(tongue, 7, RGB(196, 54, 70), RGB(120, 20, 34), 1);
-    for (int x = 12; x < 66; x += 8) {             /* rang tren + duoi */
-        int len = x < 30 ? 10 : 7;
-        POINT t1[3] = { { x, 73 }, { x + 5, 73 }, { x + 2, 73 + len } };
-        polyF(t1, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
-        int jy = 101 - (x - 12) * 12 / 54;
-        POINT t2[3] = { { x + 2, jy }, { x + 7, jy - 1 }, { x + 4, jy - len + 2 } };
-        polyF(t2, 3, RGB(252, 248, 236), RGB(120, 104, 84), 1);
-    }
-    }
-
-    /* ---- so tren: mom dai, go may nang ---- */
-    POINT head[] = { { 102, 70 },
-                     { 100, 54 }, { 92, 42 }, { 76, 38 },
-                     { 60, 36 }, { 44, 42 }, { 30, 48 },
-                     { 16, 52 }, { 4, 58 }, { 2, 66 },
-                     { 2, 72 }, { 6, 76 }, { 12, 76 },
-                     { 36, 76 }, { 60, 76 }, { 84, 80 },
-                     { 94, 80 }, { 102, 76 }, { 102, 70 } };
-    shade3(head, 19, RGB(244, 110, 84), RGB(190, 36, 34), RGB(104, 14, 18), 36, 80, 3);
-    scales(head, 19, 30, 40, 100, 78, 8, RGB(150, 26, 28));
-    POINT ridge[] = { { 92, 46 }, { 78, 40 }, { 60, 38 }, { 44, 44 }, { 30, 50 }, { 16, 54 } };
-    HPEN rp = pen(RGB(255, 170, 140), 2);              /* anh trang tren song mui */
-    HGDIOBJ orp = SelectObject(dc, rp);
-    Polyline(dc, ridge, 6);
-    SelectObject(dc, orp);
-    DeleteObject(rp);
-    /* go may + mat vang phat sang, dong tu khe */
-    if (P->eye >= 0.5) {                             /* mat mo: phat sang vang */
-        for (int i = 4; i >= 1; i--) disc(60, 54, 6 + i * 3, mix(RGB(150, 30, 26), RGB(255, 190, 60), 0.18 * (5 - i) * P->eye));
-        POINT eye[] = { { 47, 57 }, { 54, 47 }, { 68, 46 }, { 75, 54 }, { 68, 63 }, { 54, 63 } };   /* mat to hon chut */
-        polyF(eye, 6, RGB(255, 226, 80), RGB(120, 60, 10), 1);
-        POINT pupil[] = { { 61, 44 }, { 67, 54 }, { 61, 64 }, { 55, 54 } };   /* dong tu doc du to: khong mat khi pixel hoa */
-        polyF(pupil, 4, RGB(0, 0, 0), RGB(0, 0, 0), 0);
-        disc(66, 51, 1.4, RGB(255, 255, 230));
-    } else {                                         /* mat nham: mi khep cong */
-        POINT lid[] = { { 50, 54 }, { 58, 58 }, { 66, 58 }, { 72, 54 } };
-        curveP(lid, 4, RGB(60, 8, 10), 3);
-    }
-    POINT brow[] = { { 44, 48 }, { 54, 40 }, { 70, 40 }, { 82, 46 }, { 70, 45 }, { 56, 45 } };
-    polyF(brow, 6, RGB(110, 16, 20), DR_DARK, 2);
-    POINT nos[] = { { 10, 58 }, { 16, 55 }, { 20, 58 }, { 14, 60 } };
-    polyF(nos, 4, RGB(40, 4, 6), RGB(40, 4, 6), 0);
-    spike(92, 78, 100, 70, 116, 80);                   /* gai ma */
-    spike(96, 70, 102, 60, 118, 64);
-    spike(98, 60, 100, 50, 114, 50);
-
-    /* ---- hoi lua tu mieng: luong lua hinh non lon dan, 4 lop (do sam -> cam -> vang -> loi trang), mep
-     *      lua gon song chap chon, dau lua tua ra nhieu luoi; them tan lua ban ra quanh ---- */
-    if (P->fire > 0.02) {
-        static const COLORREF FC[4] = { RGB(200, 40, 20), RGB(250, 110, 30), RGB(255, 200, 70), RGB(255, 248, 214) };
-        static const double FW[4] = { 1.0, 0.74, 0.48, 0.24 }, FL[4] = { 1.0, 0.9, 0.72, 0.5 };
-        double len = 310 * P->fire, spread = 58 * P->fire, ph = P->flick;
-        for (int layer = 0; layer < 4; layer++) {
+    /* 1. Luong lua nui lua 4 lop phun manh tu trong ham */
+    if (fi > 0.02) {
+        static const COLORREF FC[4] = { RGB(178, 22, 22), RGB(242, 88, 26), RGB(255, 198, 56), RGB(255, 250, 214) };
+        static const double FL[4] = { 104.0, 88.0, 64.0, 38.0 };
+        static const double FW[4] = { 23.0, 16.8, 10.0, 4.8 };
+        for (int lay = 0; lay < 4; lay++) {
             POINT pt[2 * 25];
             int n = 24;
             for (int i = 0; i <= n; i++) {
-                double t = (double)i / n, L = len * FL[layer];
-                double half = (5 + spread * pow(t, 0.75)) * FW[layer] * (1 + 0.18 * sin(t * 13 + ph + layer));
-                if (t > 0.7) half *= 1 - 0.85 * pow((t - 0.7) / 0.3, 1.5);   /* dau lua thu nhon dan */
-                double x = 8 - L * t, cy = 90 - 14 * t * t;       /* luong lua hoi boc len */
-                pt[i].x = (LONG)x;
-                pt[i].y = (LONG)(cy - half - 6 * sin(t * 9 + ph * 1.7) * t);
-                pt[2 * n + 1 - i].x = (LONG)(x + 6 * t);
-                pt[2 * n + 1 - i].y = (LONG)(cy + half + 5 * sin(t * 11 - ph) * t);
+                double t = i / (double)n;
+                double sx = 227.5 - FL[lay] * fi * t;
+                double cy = 27.5 - 5.0 * t + 3.0 * sin(t * 6.0 + fl * 0.45 + lay * 0.45) * t;
+                double puff = 1.0 + 0.25 * sin(t * 16.0 + fl + lay * 1.2);
+                double half = (2.0 + FW[lay] * fi * pow(t, 0.62)) * puff;
+                if (t > 0.66) half *= 1.0 - 0.88 * pow((t - 0.66) / 0.34, 1.3);
+                pt[i].x = SX(sx);
+                pt[i].y = SY(cy - half);
+                pt[2 * n + 1 - i].x = SX(sx + 2.2 * t);
+                pt[2 * n + 1 - i].y = SY(cy + half);
             }
-            polyF(pt, 2 * n + 2, FC[layer], FC[layer], 0);
+            BeginPath(dc);
+            Polygon(dc, pt, 2 * n + 2);
+            EndPath(dc);
+            finish(FC[lay], FC[lay], 0, 1);
         }
-        for (int k = 0; k < 4; k++) {                           /* luoi lua tua ra o dau */
-            double a = ph * 0.7 + k * 1.9, bx = 8 - len * (0.82 + 0.05 * k), by = 90 - 14 * 0.8 + (k - 1.5) * spread * 0.55;
-            POINT tg[3] = { { (LONG)bx, (LONG)(by - 8) }, { (LONG)(bx - 40 * P->fire - 14 * sin(a)), (LONG)(by + 10 * cos(a)) },
-                            { (LONG)bx, (LONG)(by + 8) } };
-            polyF(tg, 3, FC[k % 2], FC[k % 2], 0);
-        }
-        for (int k = 0; k < 14; k++) {                          /* tan lua ban ra */
-            double t = fmod(k * 0.137 + ph * 0.05, 1.0), x = 8 - len * (0.3 + 0.75 * t);
-            double y = 90 - 14 * t + sin(k * 2.3 + ph) * spread * (0.7 + 0.5 * t);
-            disc(x, y, 3 + (k % 3), k % 2 ? RGB(255, 200, 70) : RGB(250, 110, 30));
+        /* luoi lua xe gio o ria luong lua */
+        static const double LK[4][6] = {
+            { 155, 11, 137, 5,  145, 17 },
+            { 135, 20, 115, 16, 133, 27 },
+            { 151, 35, 127, 42, 147, 39 },
+            { 181, 12, 167, 5,  179, 18 }
+        };
+        for (int k = 0; k < 4; k++) {
+            double bx = 227.5 - (227.5 - LK[k][0]) * fi, tx = 227.5 - (227.5 - LK[k][2]) * fi, ex = 227.5 - (227.5 - LK[k][4]) * fi;
+            double wy = sin(fl * 0.8 + k * 1.7) * 2.2 * fi;
+            BPath lk;
+            bpStart(&lk, bx, LK[k][1]);
+            bpCubic(&lk, (bx + tx) * 0.5, LK[k][3] - 2.0 + wy, tx + 3.0, LK[k][3] + wy, tx, LK[k][3] + wy);
+            bpCubic(&lk, (tx + ex) * 0.5, LK[k][5] + wy * 0.5, ex, LK[k][5], bx, LK[k][1]);
+            bpFill(&lk, k % 2 == 0 ? RGB(242, 88, 26) : RGB(184, 26, 24), RGB(242, 88, 26), 0);
         }
     }
+
+    /* thu nho dau rong xiu (~86%) quanh khop co (248, 22) cho can doi voi than va canh */
+    xfScaleD(toDX(248.0), toDY(22.0), 0.86);
+
+    /* 2. Cap sung quy lon uon cong + gai ma & gai ham */
+    demonHorn(245, 14, 258, 8, 272, 3, 4.6, RGB(84, 52, 36), RGB(148, 102, 64), RGB(232, 206, 164));
+    demonHorn(249, 17, 264, 11, 282, 5, 5.4, RGB(96, 58, 38), RGB(184, 136, 86), RGB(252, 242, 218));
+    fierceSpine(251, 19, 7.2, 8.8, RGB(102, 14, 24), RGB(224, 186, 134));
+    fierceSpine(251, 24, 6.4, 8.2, RGB(96, 12, 22), RGB(204, 162, 108));
+    fierceSpine(248, 29, 5.2, 6.6, RGB(88, 12, 22), RGB(198, 148, 96));
+
+    /* 3. Long mieng ruc lua + luoi (khi mo ham) */
+    if (P->jaw > 0.12) {
+        BPath mouth;
+        bpStart(&mouth, 246, 22);
+        bpCubic(&mouth, 233, 21, 222, 21, 213, 22);
+        bpCubic(&mouth, 216, 22 + 10 * P->jaw, 224, 22 + 14 * P->jaw, 236, 22 + 12 * P->jaw);
+        bpCubic(&mouth, 244, 22 + 9 * P->jaw, 248, 27, 246, 22);
+        bpShade3(&mouth, mix(RGB(140, 18, 22), RGB(255, 208, 72), fi), RGB(208, 42, 26), RGB(58, 6, 14), 21, 36, 0.8);
+        BPath tongue;
+        bpStart(&tongue, 242, 26 + 3 * P->jaw);
+        bpCubic(&tongue, 232, 27 + 3 * P->jaw, 225, 26 + 3 * P->jaw, 220, 28.5 + 3 * P->jaw);
+        bpCubic(&tongue, 226, 30 + 4 * P->jaw, 235, 30 + 4 * P->jaw, 243, 27.5 + 3 * P->jaw);
+        bpFill(&tongue, RGB(168, 36, 58), RGB(96, 14, 24), 0.5);
+    }
+
+    /* 4. Ham duoi + rang ham duoi + gai cam (xoay khep len khi ngam mieng) */
+    SaveDC(dc);
+    xfRotateD(toDX(249), toDY(25), 25.0 * (1.0 - P->jaw));
+    BPath jaw;
+    bpStart(&jaw, 250, 25);
+    bpCubic(&jaw, 242, 31, 231, 34, 219, 35.5);
+    bpCubic(&jaw, 215, 36.2, 215.5, 39.8, 221, 40.0);
+    bpCubic(&jaw, 235, 39.5, 247, 35.5, 253, 29.0);
+    bpShade3(&jaw, RGB(198, 42, 34), midR, loR, 25, 40, 1.4);
+    fierceSpine(227, 39, -4.2, 2.5, RGB(96, 12, 24), RGB(204, 162, 108));
+    if (P->jaw > 0.15) {
+        static const double LT[3][3] = { { 218.5, 35.5, 5.2 }, { 224.5, 34.8, 3.6 }, { 230.5, 33.6, 3.0 } };
+        for (int i = 0; i < 3; i++) {
+            double tx = LT[i][0], ty = LT[i][1], tl = LT[i][2];
+            BPath lt;
+            bpStart(&lt, tx - 1.1, ty);
+            bpCubic(&lt, tx - 0.5, ty - tl * 0.65, tx + 0.6, ty - tl, tx + 1.0, ty - tl);
+            bpCubic(&lt, tx + 1.3, ty - tl * 0.45, tx + 1.4, ty, tx + 1.2, ty);
+            bpShade3(&lt, RGB(252, 244, 220), RGB(214, 174, 120), RGB(112, 72, 44), ty - tl, ty, 0.8);
+        }
+    }
+    RestoreDC(dc, -1);
+
+    /* 5. Hang rang nanh tren sac nhon (2 nanh truoc van tho ra ngoai ham ke ca khi ngu!) */
+    fierceClaw(216.2, 22.0, lerp(4.6, 6.2, P->jaw), 0.38);
+    fierceClaw(222.5, 22.8, lerp(3.2, 4.0, P->jaw), 0.24);
+    if (P->jaw > 0.15) {
+        fierceClaw(227.8, 23.0, 3.6, 0.2);
+        fierceClaw(233.2, 23.2, 3.2, 0.15);
+    }
+
+    /* 6. So tren & mom gam + sung mui + lo mui phap phong anh lua */
+    BPath skull;
+    bpStart(&skull, 254, 24);
+    bpCubic(&skull, 254, 13, 246, 8, 235, 10);
+    bpCubic(&skull, 228, 12, 222, 16, 216, 16.2);
+    bpCubic(&skull, 211, 16.5, 209, 20.5, 211, 24.0);
+    bpCubic(&skull, 216, 25.5, 222, 22.5, 232, 24.2);
+    bpCubic(&skull, 242, 26.5, 251, 27.5, 254, 24);
+    bpShade3(&skull, RGB(232, 72, 40), RGB(168, 24, 30), RGB(74, 10, 20), 8, 28, 1.5);
+    fierceSpine(215.5, 16.5, 6.0, 2.2, RGB(142, 98, 62), RGB(252, 242, 218));
+    ellS(213.5, 18.2, 3.2, 2.1, DR_DARK, DR_DARK, 0);
+    if (P->eye > 0.3) ellS(214.2, 18.6, 1.6, 1.2, RGB(255, 148, 48), RGB(255, 148, 48), 0);
+    strokeCubic(215, 18, 222, 16.5, 228, 14.5, 234, 12, RGB(255, 146, 68), 1.2);
+    strokeCubic(238, 23, 244, 22.5, 249, 20.5, 250, 18, RGB(255, 146, 68), 1.1);
+
+    /* 7. Mat xech san moi ruc lua vang (hoac mi nham du khi ngu) + go may dam cau giu + gai may */
+    if (P->eye >= 0.5) {
+        ellS(230.5, 14.0, 12.5, 7.5, mix(RGB(148, 24, 26), RGB(255, 168, 42), 0.55 * P->eye), DR_DARK, 0);
+        BPath eye;
+        bpStart(&eye, 231.5, 17.8);
+        bpCubic(&eye, 235.5, 17.0, 240.0, 15.2, 243.5, 14.2);
+        bpCubic(&eye, 241.5, 19.2, 236.5, 20.5, 231.5, 17.8);
+        bpFill(&eye, RGB(255, 224, 66), DR_DARK, 1.0);
+        BPath pup;
+        bpStart(&pup, 237.5, 15.6);
+        bpCubic(&pup, 238.7, 17.2, 238.5, 18.8, 237.4, 19.8);
+        bpCubic(&pup, 236.4, 18.6, 236.6, 17.0, 237.5, 15.6);
+        bpFill(&pup, RGB(8, 2, 6), RGB(8, 2, 6), 0);
+        ellS(239.2, 15.6, 1.5, 1.5, RGB(255, 252, 232), RGB(255, 252, 232), 0);
+    } else {
+        strokeCubic(231.5, 18.8, 235.5, 20.0, 239.5, 19.4, 243.0, 17.6, RGB(24, 4, 10), 1.7);
+    }
+    BPath brow;
+    bpStart(&brow, 229.5, 17.6);
+    bpCubic(&brow, 234.5, 13.5, 241.0, 10.5, 247.5, 12.2);
+    bpCubic(&brow, 243.0, 14.8, 236.5, 16.8, 229.5, 17.6);
+    bpShade3(&brow, RGB(96, 12, 24), RGB(52, 8, 18), DR_DARK, 10, 18, 1.2);
+    fierceSpine(240.5, 11.8, 4.5, 3.8, RGB(84, 52, 36), RGB(224, 188, 138));
+
     RestoreDC(dc, -1);                               /* het nhom dau */
     RestoreDC(dc, -1);
 }
 
-static double smooth(double a, double b, double t) {   /* 0 -> 1 muot khi t di tu a toi b */
+static double smooth(double a, double b, double t) {
     if (t <= a) return 0;
     if (t >= b) return 1;
     double x = (t - a) / (b - a);
-    return x * x * (3 - 2 * x);
+    return x * x * (3.0 - 2.0 * x);
 }
 
 void dragonPoseAt(double t, DragonPose *p) {
     t = fmod(t, DRAGON_CYCLE);
     if (t < 0) t += DRAGON_CYCLE;
     /* 0-1.4 ngu | 1.4-1.6 mo mat | 1.6-2.1 ngoi day | 2.1-3.1 phun lua | 3.1-3.3 tat lua | 3.3-3.8 nam xuong */
-    p->eye = smooth(1.4, 1.6, t) * (1 - smooth(3.6, 3.8, t));
-    p->rise = smooth(1.6, 2.1, t) * (1 - smooth(3.3, 3.8, t));
+    p->eye = smooth(1.4, 1.6, t) * (1.0 - smooth(3.6, 3.8, t));
+    p->rise = smooth(1.6, 2.1, t) * (1.0 - smooth(3.3, 3.8, t));
     p->wing = p->rise;
-    p->jaw = smooth(2.1, 2.25, t) * (1 - smooth(3.1, 3.3, t));
-    p->fire = smooth(2.15, 2.4, t) * (1 - smooth(3.0, 3.2, t));
-    if (p->fire > 0) p->fire *= 0.94 + 0.06 * sin(t * 37);   /* lua phap phong */
-    p->flick = t * 23.0;                                        /* mep lua chap chon theo thoi gian */
+    p->jaw = smooth(2.1, 2.25, t) * (1.0 - smooth(3.1, 3.3, t));
+    p->fire = smooth(2.15, 2.4, t) * (1.0 - smooth(3.0, 3.2, t));
+    if (p->fire > 0) p->fire *= 0.94 + 0.06 * sin(t * 37.0);
+    p->flick = t * 23.0;
 }
 
-
-/* Bang mau han che (kieu anh rong pixel): do sam -> do -> cam, kem xuong, vang mat / lua. */
+/* Bang 16 mau nui lua: den tim -> do huyet -> do ruc -> cam dung nham -> vang lua, sung xuong khoi. */
 static const COLORREF PALETTE[] = {
-    RGB(24, 6, 8), RGB(52, 8, 12), RGB(86, 12, 16), RGB(124, 20, 22), RGB(164, 30, 28), RGB(204, 48, 38),
-    RGB(232, 82, 54), RGB(250, 128, 84), RGB(255, 180, 120), RGB(120, 90, 60), RGB(180, 150, 110),
-    RGB(226, 204, 160), RGB(252, 244, 222), RGB(255, 214, 64), RGB(255, 150, 40), RGB(255, 236, 160),
+    RGB(20, 4, 10),   RGB(52, 8, 18),    RGB(96, 12, 24),   RGB(148, 20, 28),
+    RGB(198, 36, 30), RGB(236, 76, 38),  RGB(255, 134, 48), RGB(255, 204, 62),
+    RGB(255, 248, 212), RGB(84, 52, 36), RGB(142, 98, 62),  RGB(204, 162, 108),
+    RGB(248, 236, 210), RGB(166, 36, 58), RGB(8, 2, 6),     RGB(46, 36, 44),
 };
 
 static unsigned nearestPal(int r, int g, int b) {
@@ -490,9 +643,6 @@ unsigned *pixelDragonRenderPose(double kv, int bladeY, const DragonPose *pose, i
 }
 
 unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, int layer, int *w, int *h, int *ox, int *oy) {
-#ifdef PD_TUNE                                   /* chi de ve thu: chinh tu the ngu qua bien moi truong */
-    { const char *e = getenv("PD_TUNE"); if (e) sscanf(e, "%lf,%lf,%lf,%lf,%lf,%lf", &SLEEP_DX, &SLEEP_DY, &SLEEP_SCALE, &NECK_ROT, &NECK_SX, &NECK_SY); }
-#endif
     P = pose;
     LAYER = layer;
     int W = (int)ceil((PD_X1 - PD_X0) * kv), H = (int)ceil((PD_Y1 - PD_Y0) * kv);
@@ -509,7 +659,7 @@ unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, 
     HBITMAP hb = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
     if (!hb) { DeleteDC(mem); return NULL; }
     HGDIOBJ old = SelectObject(mem, hb);
-    const unsigned KEY = 0x00FF00FFu;              /* mau nen danh dau "trong suot" (tim) */
+    const unsigned KEY = 0x0000FF00u;              /* xanh la tinh khiet danh dau trong suot */
     for (int i = 0; i < bw * bh; i++) ((unsigned *)bits)[i] = KEY;
     SetGraphicsMode(mem, GM_ADVANCED);
     double s = kv * PD_SS;
@@ -532,7 +682,7 @@ unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, 
                     }
                 if (n * 2 >= PD_SS * PD_SS) out[y * W + x] = nearestPal(r / n, g / n, b / n);
             }
-        /* vien toi 1 diem quanh hinh (kieu sprite) */
+        /* vien toi 1 diem quanh sprite */
         unsigned *tmp = (unsigned *)malloc((size_t)W * H * sizeof(unsigned));
         if (tmp) {
             memcpy(tmp, out, (size_t)W * H * sizeof(unsigned));
@@ -541,7 +691,7 @@ unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, 
                     if (tmp[y * W + x]) continue;
                     int nb = (x > 0 && tmp[y * W + x - 1]) || (x + 1 < W && tmp[y * W + x + 1]) ||
                              (y > 0 && tmp[(y - 1) * W + x]) || (y + 1 < H && tmp[(y + 1) * W + x]);
-                    if (nb) out[y * W + x] = 0xFF180608u;
+                    if (nb) out[y * W + x] = 0xFF14040Au;
                 }
             free(tmp);
         }
@@ -551,7 +701,7 @@ unsigned *pixelDragonRenderLayer(double kv, int bladeY, const DragonPose *pose, 
     DeleteDC(mem);
     *w = W;
     *h = H;
-    *ox = (int)floor(-PD_X0 * kv);                 /* vi tri goc thiet ke (0,0) trong sprite */
+    *ox = (int)floor(-PD_X0 * kv);
     *oy = (int)floor(-PD_Y0 * kv);
     return out;
 }

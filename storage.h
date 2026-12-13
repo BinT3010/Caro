@@ -38,9 +38,13 @@ int  loadGame(const char *file);
 int  listSaves(FileName *names, int max);          /* liet ke *.caro trong thu muc hien tai */
 
 /* ---- luu / tai van cua giao dien do hoa (ban co bat ky + san dau) ----
- * "CARO-SAVE 2": nhu ban 1 nhung them kich thuoc "size <hang> <cot>" va "arena <0..3>".
- * loadBoardGame doc duoc ca file cu "CARO-SAVE 1" (ban console 12 x 12, arena = -1). */
+ * "CARO-SAVE 2": nhu ban 1 nhung them kich thuoc "size <hang> <cot>", "arena <0..3>" va cac
+ * dong tuy chon: "status <daXong> <ketQua> <hetGio>", "story <0..20>", "chars <cX> <cO>",
+ * "exact5 <0|1>", "history <soNuoc>" (thu tu tung nuoc di + dong ho con lai de xem lai / xuat video).
+ * loadBoardGame doc duoc ca file cu "CARO-SAVE 1" (ban console 12 x 12, arena = -1) va file
+ * "CARO-SAVE 2" cu chua co cac dong moi (mac dinh: van chua xong). */
 #define SAVE_MAX_SIDE 30
+#define SAVE_MAX_MOVES (SAVE_MAX_SIDE * SAVE_MAX_SIDE)
 typedef struct {
     int version;                    /* 1 = file console 12 x 12, 2 = file giao dien do hoa */
     int rows, cols;
@@ -54,6 +58,17 @@ typedef struct {
     long left[2];                   /* ms con lai cua X / O */
     signed char cell[SAVE_MAX_SIDE][SAVE_MAX_SIDE];    /* 0 / 1 (X) / -1 (O) */
     int turn, moves;                /* suy ra tu ban co khi tai */
+    int finished;                   /* 0 = chua xong (danh tiep), 1 = da ket thuc (xem lai / tai video) */
+    int result;                     /* RES_NONE (chua xong) / RES_X_WIN / RES_O_WIN / RES_DRAW */
+    int timeout;                    /* 1 = ket thuc do het gio, 0 = 5 quan / hoa */
+    int storyChapter;               /* 0 = van tu do (PvP / PvE), 1..20 = chuong cot truyen */
+    int hasChars;                   /* 1 = da luu nhan vat cua 2 ben trong chars[] */
+    int chars[2];                   /* chi so nhan vat (0..CH_COUNT-1) cho X / O */
+    int exactFive;                  /* 1 = luat dung 5 quan, 0 = luat thuong (>= 5) */
+    int histCount;                  /* so nuoc trong lich su nuoc di (0 neu file cu) */
+    short histR[SAVE_MAX_MOVES];    /* thu tu nuoc di: hang */
+    short histC[SAVE_MAX_MOVES];    /* thu tu nuoc di: cot */
+    long histLeft[SAVE_MAX_MOVES][2]; /* ms con lai cua X / O sau moi nuoc (0 neu khong luu) */
 } GameSave;
 int  saveBoardGame(const char *file, const GameSave *g);
 int  loadBoardGame(const char *file, GameSave *g);  /* SAVE_OK / SAVE_ERR_IO / SAVE_ERR_FORMAT */

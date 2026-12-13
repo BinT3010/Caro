@@ -14,7 +14,7 @@
 #define STORY_CHAPTERS 20
 #define STORY_PARTS 4
 #define STORY_INTRO_LINES 7         /* toi da so cau thoai truoc tran */
-#define STORY_WIN_LINES 3           /* ... sau khi thang */
+#define STORY_WIN_LINES 5           /* ... sau khi thang */
 #define STORY_LOSE_LINES 2          /* ... sau khi thua */
 #define STORY_TEXT_W 80             /* do rong 1 dong chu trong khung thoai */
 #define STORY_TEXT_ROWS 3           /* 1 cau thoai toi da 3 dong */
@@ -48,10 +48,10 @@ typedef struct {
     StoryLine lose[STORY_LOSE_LINES];
 } Chapter;
 
-/* Moi phan 1 kieu ban co (doi theo boi canh truyen): PAPER = giay da cuu, WOOD = go soi co,
- * TOURNAMENT = da khac rune, WORLD = hac dien thach (quan den/trang tai giao diem, luat dung 5) */
+/* Moi phan 1 kieu ban co (doi theo boi canh truyen): GROUND = vach bang que tren nen dat (Phan 1),
+ * WOOD = go soi co (Phan 2), TOURNAMENT = da khac rune / da Hac Long (Phan 3-4), PAPER/WORLD (du phong) */
 enum { BOARD_STYLE_PAPER, BOARD_STYLE_WOOD, BOARD_STYLE_TOURNAMENT,
-       BOARD_STYLE_WORLD, BOARD_STYLE_GROUND };   /* GROUND = vach bang que tren nen dat (chuong 1) */
+       BOARD_STYLE_WORLD, BOARD_STYLE_GROUND };   /* GROUND = vach bang que tren nen dat (Phan 1) */
 typedef struct {
     int rows, cols;                 /* so hang x so cot */
     int style;                      /* BOARD_STYLE_... */
@@ -59,7 +59,7 @@ typedef struct {
     StoryText name;
 } StoryBoard;
 const StoryBoard *storyBoard(int part);   /* part ngoai 0..3 -> ban cua phan 1 */
-/* Ban co cua chuong idx (0..19): thuong la ban cua phan; rieng chuong 1 danh tren nen dat 15 x 15. */
+/* Ban co cua chuong idx (0..19): Phan 1 dung nen dat 15 x 15 (chuong 1: duoi goc soi); cac phan sau theo BOARDS[part]. */
 const StoryBoard *storyChapterBoard(int idx);
 
 #define STORY_PROLOGUE 5           /* so tranh phan mo dau */
